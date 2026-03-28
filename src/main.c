@@ -1,5 +1,6 @@
 #include "library.h"
 #include "library_actions.h"
+#include "pagination.h"
 #include "reader_position.h"
 #include "reader_runtime.h"
 
@@ -9,6 +10,8 @@
 #include <string.h>
 
 #define INPUT_MAX 2048
+#define CLI_DEFAULT_PAGE_COLS 78
+#define CLI_DEFAULT_PAGE_LINES 22
 
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
@@ -78,25 +81,116 @@ static int is_integer_string(const char *s) {
     return 1;
 }
 
-static void print_page(const ReaderRuntime *runtime,
-                       const char *text,
-                       size_t text_len,
-                       size_t page_count,
-                       size_t page_chars) {
-    size_t page_idx = reader_page_index(&runtime->pos, page_chars);
-    size_t start = runtime->pos.char_offset;
-    size_t end = start + page_chars;
-
-    if (page_idx >= page_count) {
-        page_idx = page_count - 1;
-        start = page_idx * page_chars;
+static int cmd_is(const char *cmd,
+                  const char *a,
+                  const char *b,
+                  const char *c,
+                  const char *d) {
+    if (cmd == NULL || a == NULL) {
+        return 0;
     }
 
-    if (start > text_len) {
-        start = text_len;
+    if (strcmp(cmd, a) == 0) {
+        return 1;
     }
-    if (end > text_len) {
-        end = text_len;
+    if (b != NULL && strcmp(cmd, b) == 0) {
+        return 1;
+    }
+    if (c != NULL && strcmp(cmd, c) == 0) {
+        return 1;
+    }
+    if (d != NULL && strcmp(cmd, d) == 0) {
+        return 1;
+    }
+
+    return 0;
+}
+
+static size_t parse_env_size(const char *name,
+                             size_t fallback,
+                             size_t min_value,
+                             size_t max_value) {
+    const char *v;
+    char *end = NULL;
+    unsigned long n;
+
+    v = getenv(name);
+    if (v == NULL || v[0] == '\0') {
+        return fallback;
+    }
+
+    n = strtoul(v, &end, 10);
+    if (end == v || *end != '\0') {
+        return fallback;
+    }
+
+    if (n < min_value) {
+        return min_value;
+    }
+    if (n > max_value) {
+        return max_value;
+    }
+
+    return (size_t)n;
+}
+
+static void cli_page_dims(size_t *lines_out, size_t *cols_out) {
+    size_t term_lines;
+    size_t term_cols;
+    size_t lines;
+    size_t cols;
+
+    term_lines = parse_env_size("LINES", 30, 10, 300);
+    term_cols = parse_env_size("COLUMNS", 100, 30, 400);
+
+    lines = term_lines > 8 ? term_lines - 8 : CLI_DEFAULT_PAGE_LINES;
+    cols = term_cols > 4 ? term_cols - 2 : CLI_DEFAULT_PAGE_COLS;
+
+    if (lines < 8) {
+        lines = 8;
+    }
+    if (cols < 20) {
+        cols = 20;
+    }
+
+    *lines_out = lines;
+    *cols_out = cols;
+}
+
+static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, size_t text_len) {
+    size_t max_lines;
+    size_t max_cols;
+    size_t start;
+    size_t page_idx;
+    size_t page_count;
+    PageLayout layout;
+    size_t i;
+
+    if (runtime == NULL || text == NULL) {
+        return -1;
+    }
+
+    cli_page_dims(&max_lines, &max_cols);
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &start) != 0) {
+        return -1;
+    }
+
+    if (runtime->pos.char_offset != start) {
+        runtime->pos.char_offset = start;
+        (void)reader_runtime_save_position(lib, runtime);
+    }
+
+    page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+    page_idx = pagination_page_index(text, text_len, start, max_lines, max_cols);
+
+    if (pagination_layout(text, text_len, start, max_lines, max_cols, &layout) != 0) {
+        return -1;
     }
 
     printf("\n=== %s ===\n", runtime->book->title);
@@ -106,16 +200,19 @@ static void print_page(const ReaderRuntime *runtime,
            page_idx + 1,
            page_count);
     printf("----------------------------------------\n");
-    if (end > start) {
-        fwrite(text + start, 1, end - start, stdout);
+
+    for (i = 0; i < layout.line_count; ++i) {
+        printf("%s\n", layout.lines[i]);
     }
-    printf("\n----------------------------------------\n");
+
+    printf("----------------------------------------\n");
+    pagination_free(&layout);
+    return 0;
 }
 
 static int show_current_page(Library *lib, ReaderRuntime *runtime) {
     char *text = NULL;
     size_t text_len = 0;
-    size_t page_count = 1;
 
     if (runtime->epub.chapter_count == 0) {
         printf("This EPUB has no readable chapters.\n");
@@ -125,34 +222,34 @@ static int show_current_page(Library *lib, ReaderRuntime *runtime) {
     if (reader_runtime_load_current_text(runtime,
                                          &text,
                                          &text_len,
-                                         &page_count,
+                                         NULL,
                                          READER_PAGE_CHARS) != 0) {
         printf("Failed to read chapter %zu.\n", runtime->pos.chapter + 1);
         return -1;
     }
 
-    if (runtime->pos.char_offset >= text_len && page_count > 0) {
-        reader_set_page_offset(&runtime->pos, page_count - 1, READER_PAGE_CHARS);
-        reader_runtime_save_position(lib, runtime);
+    if (print_page(lib, runtime, text, text_len) != 0) {
+        epub_free_text(text);
+        printf("Failed to paginate chapter %zu.\n", runtime->pos.chapter + 1);
+        return -1;
     }
 
-    print_page(runtime, text, text_len, page_count, READER_PAGE_CHARS);
     epub_free_text(text);
     return 0;
 }
 
 static void print_reader_help(void) {
     printf("Reader commands:\n");
-    printf("  show                Show current page\n");
-    printf("  next                Next page (or chapter)\n");
-    printf("  prev                Previous page (or chapter)\n");
-    printf("  goto <chapter>      Jump to chapter number\n");
-    printf("  page <num>          Jump to page within chapter\n");
-    printf("  where               Show current position\n");
-    printf("  mark <name>         Save bookmark at current spot\n");
-    printf("  marks               List bookmarks for this book\n");
-    printf("  jump <name>         Jump to bookmark\n");
-    printf("  back                Return to library view\n");
+    printf("  show|s              Show current page\n");
+    printf("  next|n|f            Next page (or chapter)\n");
+    printf("  prev|p              Previous page (or chapter)\n");
+    printf("  goto|g <chapter>    Jump to chapter number\n");
+    printf("  page|pg <num>       Jump to page within chapter\n");
+    printf("  where|w             Show current position\n");
+    printf("  mark|m <name>       Save bookmark at current spot\n");
+    printf("  marks|ml            List bookmarks for this book\n");
+    printf("  jump|j <name>       Jump to bookmark\n");
+    printf("  back|b|q            Return to library view\n");
 }
 
 static int reader_session(Library *lib, const char *book_id) {
@@ -198,27 +295,89 @@ static int reader_session(Library *lib, const char *book_id) {
         }
         args = normalize_arg(args);
 
-        if (strcmp(cmd, "help") == 0) {
+        if (cmd_is(cmd, "help", "h", NULL, NULL)) {
             print_reader_help();
             continue;
         }
 
-        if (strcmp(cmd, "show") == 0) {
+        if (strcmp(cmd, "pg") == 0 && args[0] == '\0') {
+            char *text = NULL;
+            size_t text_len = 0;
+            size_t page_count;
+            size_t max_lines;
+            size_t max_cols;
+
+            if (reader_runtime_load_current_text(&runtime,
+                                                 &text,
+                                                 &text_len,
+                                                 NULL,
+                                                 READER_PAGE_CHARS) != 0) {
+                printf("Failed to read current chapter.\n");
+                continue;
+            }
+
+            cli_page_dims(&max_lines, &max_cols);
+            page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+            printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+            epub_free_text(text);
+            continue;
+        }
+
+        if (cmd_is(cmd, "show", "s", NULL, NULL)) {
             show_current_page(lib, &runtime);
             continue;
         }
 
-        if (strcmp(cmd, "where") == 0) {
-            size_t page_idx = reader_page_index(&runtime.pos, READER_PAGE_CHARS);
-            printf("Chapter %zu/%zu, page %zu\n",
+        if (cmd_is(cmd, "where", "w", NULL, NULL)) {
+            char *text = NULL;
+            size_t text_len = 0;
+            size_t page_count;
+            size_t max_lines;
+            size_t max_cols;
+            size_t start;
+            size_t page_idx;
+
+            if (reader_runtime_load_current_text(&runtime,
+                                                 &text,
+                                                 &text_len,
+                                                 NULL,
+                                                 READER_PAGE_CHARS) != 0) {
+                printf("Failed to read current chapter.\n");
+                continue;
+            }
+
+            cli_page_dims(&max_lines, &max_cols);
+            if (pagination_page_start_for_offset(text,
+                                                 text_len,
+                                                 runtime.pos.char_offset,
+                                                 max_lines,
+                                                 max_cols,
+                                                 &start) != 0) {
+                epub_free_text(text);
+                printf("Failed to compute current page location.\n");
+                continue;
+            }
+
+            page_idx = pagination_page_index(text, text_len, start, max_lines, max_cols);
+            page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+
+            printf("Chapter %zu/%zu, page %zu/%zu\n",
                    runtime.pos.chapter + 1,
                    runtime.epub.chapter_count,
-                   page_idx + 1);
+                   page_idx + 1,
+                   page_count);
+
+            epub_free_text(text);
             continue;
         }
 
-        if (strcmp(cmd, "next") == 0) {
-            int rc = reader_runtime_next(lib, &runtime, READER_PAGE_CHARS);
+        if (cmd_is(cmd, "next", "n", NULL, NULL)) {
+            size_t max_lines;
+            size_t max_cols;
+            int rc;
+
+            cli_page_dims(&max_lines, &max_cols);
+            rc = reader_runtime_next_layout(lib, &runtime, max_lines, max_cols);
             if (rc == 1) {
                 printf("Already at end of book.\n");
             } else if (rc != 0) {
@@ -228,8 +387,29 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "prev") == 0) {
-            int rc = reader_runtime_prev(lib, &runtime, READER_PAGE_CHARS);
+        if (strcmp(cmd, "f") == 0) {
+            size_t max_lines;
+            size_t max_cols;
+            int rc;
+
+            cli_page_dims(&max_lines, &max_cols);
+            rc = reader_runtime_next_layout(lib, &runtime, max_lines, max_cols);
+            if (rc == 1) {
+                printf("Already at end of book.\n");
+            } else if (rc != 0) {
+                printf("Failed to move to next page.\n");
+            }
+            show_current_page(lib, &runtime);
+            continue;
+        }
+
+        if (cmd_is(cmd, "prev", "p", NULL, NULL)) {
+            size_t max_lines;
+            size_t max_cols;
+            int rc;
+
+            cli_page_dims(&max_lines, &max_cols);
+            rc = reader_runtime_prev_layout(lib, &runtime, max_lines, max_cols);
             if (rc == 1) {
                 printf("Already at beginning of book.\n");
             } else if (rc != 0) {
@@ -239,7 +419,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "goto") == 0) {
+        if (cmd_is(cmd, "goto", "g", NULL, NULL)) {
             if (!is_integer_string(args)) {
                 printf("Usage: goto <chapter-number>\n");
                 continue;
@@ -261,22 +441,34 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "page") == 0) {
+        if (cmd_is(cmd, "page", "pg", NULL, NULL)) {
             char *text = NULL;
             size_t text_len = 0;
-            size_t page_count = 1;
-
-            if (!is_integer_string(args)) {
-                printf("Usage: page <page-number>\n");
-                continue;
-            }
+            size_t page_count;
+            size_t max_lines;
+            size_t max_cols;
 
             if (reader_runtime_load_current_text(&runtime,
                                                  &text,
                                                  &text_len,
-                                                 &page_count,
+                                                 NULL,
                                                  READER_PAGE_CHARS) != 0) {
                 printf("Failed to read current chapter.\n");
+                continue;
+            }
+
+            cli_page_dims(&max_lines, &max_cols);
+            page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+
+            if (args[0] == '\0') {
+                printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+                epub_free_text(text);
+                continue;
+            }
+
+            if (!is_integer_string(args)) {
+                printf("Usage: page <page-number>\n");
+                epub_free_text(text);
                 continue;
             }
 
@@ -288,7 +480,11 @@ static int reader_session(Library *lib, const char *book_id) {
                     continue;
                 }
 
-                if (reader_runtime_goto_page(lib, &runtime, page - 1, READER_PAGE_CHARS) != 0) {
+                if (reader_runtime_goto_page_layout(lib,
+                                                    &runtime,
+                                                    page - 1,
+                                                    max_lines,
+                                                    max_cols) != 0) {
                     printf("Failed to jump to page.\n");
                 } else {
                     show_current_page(lib, &runtime);
@@ -299,7 +495,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "mark") == 0) {
+        if (cmd_is(cmd, "mark", "m", NULL, NULL)) {
             if (args[0] == '\0') {
                 printf("Usage: mark <bookmark-name>\n");
                 continue;
@@ -327,7 +523,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "marks") == 0) {
+        if (cmd_is(cmd, "marks", "ml", NULL, NULL)) {
             runtime.book = library_find_by_id(lib, book_id);
             if (runtime.book != NULL) {
                 library_print_bookmarks(runtime.book);
@@ -335,7 +531,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "jump") == 0) {
+        if (cmd_is(cmd, "jump", "j", NULL, NULL)) {
             if (args[0] == '\0') {
                 printf("Usage: jump <bookmark-name>\n");
                 continue;
@@ -349,7 +545,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (strcmp(cmd, "back") == 0 || strcmp(cmd, "exit") == 0 || strcmp(cmd, "quit") == 0) {
+        if (cmd_is(cmd, "back", "b", "quit", "q") || strcmp(cmd, "exit") == 0) {
             reader_runtime_save_position(lib, &runtime);
             break;
         }
@@ -363,12 +559,12 @@ static int reader_session(Library *lib, const char *book_id) {
 
 static void print_main_help(void) {
     printf("Library commands:\n");
-    printf("  help                     Show this help\n");
-    printf("  add <epub_path>          Add EPUB to library\n");
-    printf("  list                     List books in library\n");
-    printf("  open <book_id|index>     Open book for reading\n");
-    printf("  marks <book_id|index>    List bookmarks for a book\n");
-    printf("  quit                     Exit program\n");
+    printf("  help|h                   Show this help\n");
+    printf("  add|a <epub_path>        Add EPUB to library\n");
+    printf("  list|l                   List books in library\n");
+    printf("  open|o <book_id|index>   Open book for reading\n");
+    printf("  marks|m <book_id|index>  List bookmarks for a book\n");
+    printf("  quit|q                   Exit program\n");
 }
 
 int main(int argc, char **argv) {
@@ -428,17 +624,17 @@ int main(int argc, char **argv) {
         }
         args = normalize_arg(args);
 
-        if (strcmp(cmd, "help") == 0) {
+        if (cmd_is(cmd, "help", "h", NULL, NULL)) {
             print_main_help();
             continue;
         }
 
-        if (strcmp(cmd, "list") == 0) {
+        if (cmd_is(cmd, "list", "l", NULL, NULL)) {
             library_print(library);
             continue;
         }
 
-        if (strcmp(cmd, "add") == 0) {
+        if (cmd_is(cmd, "add", "a", NULL, NULL)) {
             BookRecord *book = NULL;
             size_t chapter_count = 0;
             int already_exists = 0;
@@ -471,7 +667,7 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        if (strcmp(cmd, "open") == 0) {
+        if (cmd_is(cmd, "open", "o", NULL, NULL)) {
             BookRecord *book;
 
             if (args[0] == '\0') {
@@ -489,7 +685,7 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        if (strcmp(cmd, "marks") == 0) {
+        if (cmd_is(cmd, "marks", "m", NULL, NULL)) {
             BookRecord *book;
 
             if (args[0] == '\0') {
@@ -507,7 +703,7 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        if (strcmp(cmd, "quit") == 0 || strcmp(cmd, "exit") == 0) {
+        if (cmd_is(cmd, "quit", "q", "exit", NULL)) {
             if (library_save(library) != 0) {
                 printf("Warning: failed to save database before exit.\n");
             }

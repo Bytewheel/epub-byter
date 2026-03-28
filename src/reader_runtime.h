@@ -33,6 +33,20 @@ int reader_runtime_goto_page(Library *lib,
                              size_t page_idx,
                              size_t page_chars);
 
+int reader_runtime_next_layout(Library *lib,
+                               ReaderRuntime *runtime,
+                               size_t max_lines,
+                               size_t max_cols);
+int reader_runtime_prev_layout(Library *lib,
+                               ReaderRuntime *runtime,
+                               size_t max_lines,
+                               size_t max_cols);
+int reader_runtime_goto_page_layout(Library *lib,
+                                    ReaderRuntime *runtime,
+                                    size_t page_idx,
+                                    size_t max_lines,
+                                    size_t max_cols);
+
 int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name);
 int reader_runtime_jump_bookmark(Library *lib, ReaderRuntime *runtime, const char *name);
 

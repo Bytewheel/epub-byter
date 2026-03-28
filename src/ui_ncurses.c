@@ -1,6 +1,7 @@
 #include "ui_ncurses.h"
 
 #include "library_actions.h"
+#include "pagination.h"
 #include "reader_position.h"
 #include "reader_runtime.h"
 
@@ -8,6 +9,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
+#include <locale.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -417,6 +419,27 @@ static void render_library(NcursesState *st) {
     refresh();
 }
 
+static void reader_view_dims(int rows,
+                             int cols,
+                             size_t *max_lines_out,
+                             size_t *max_cols_out) {
+    size_t lines;
+    size_t width;
+
+    lines = rows > 4 ? (size_t)(rows - 4) : 1;
+    width = cols > 1 ? (size_t)(cols - 1) : 1;
+
+    if (lines < 1) {
+        lines = 1;
+    }
+    if (width < 8) {
+        width = 8;
+    }
+
+    *max_lines_out = lines;
+    *max_cols_out = width;
+}
+
 static int render_reader_page(NcursesState *st) {
     int rows;
     int cols;
@@ -424,9 +447,11 @@ static int render_reader_page(NcursesState *st) {
     size_t text_len = 0;
     size_t page_count = 1;
     size_t page_idx;
-    size_t start;
-    size_t end;
-    int line;
+    size_t page_start;
+    size_t max_lines;
+    size_t max_cols;
+    PageLayout layout;
+    size_t i;
     int y;
 
     getmaxyx(stdscr, rows, cols);
@@ -449,21 +474,46 @@ static int render_reader_page(NcursesState *st) {
         refresh();
         return -1;
     }
+    (void)page_count;
 
-    page_idx = reader_page_index(&st->runtime.pos, READER_PAGE_CHARS);
-    if (page_idx >= page_count) {
-        page_idx = page_count - 1;
-        reader_set_page_offset(&st->runtime.pos, page_idx, READER_PAGE_CHARS);
-        reader_runtime_save_position(st->lib, &st->runtime);
+    reader_view_dims(rows, cols, &max_lines, &max_cols);
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         st->runtime.pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &page_start) != 0) {
+        epub_free_text(text);
+        mvprintw(0, 0, "Failed to paginate chapter text");
+        draw_status(st, rows, cols);
+        refresh();
+        return -1;
     }
 
-    start = st->runtime.pos.char_offset;
-    end = start + READER_PAGE_CHARS;
-    if (start > text_len) {
-        start = text_len;
+    if (st->runtime.pos.char_offset != page_start) {
+        st->runtime.pos.char_offset = page_start;
+        (void)reader_runtime_save_position(st->lib, &st->runtime);
     }
-    if (end > text_len) {
-        end = text_len;
+
+    page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+    page_idx = pagination_page_index(text,
+                                     text_len,
+                                     st->runtime.pos.char_offset,
+                                     max_lines,
+                                     max_cols);
+
+    if (pagination_layout(text,
+                          text_len,
+                          st->runtime.pos.char_offset,
+                          max_lines,
+                          max_cols,
+                          &layout) != 0) {
+        epub_free_text(text);
+        mvprintw(0, 0, "Failed to paginate chapter text");
+        draw_status(st, rows, cols);
+        refresh();
+        return -1;
     }
 
     mvprintw(0,
@@ -476,26 +526,15 @@ static int render_reader_page(NcursesState *st) {
              page_count);
     mvprintw(1,
              0,
-             "Left/Right: page  Up/Down: chapter  b: bookmark  j: jump mark  m: list marks  Esc: back");
+             "Left/Right: page  Up/Down: chapter  b: bookmark  j: jump mark  m: list marks  Esc: back  q: quit");
 
     y = 3;
-    line = 0;
-    while (start < end && y < rows - 1) {
-        size_t l = 0;
-        while (start + l < end && text[start + l] != '\n' && l < (size_t)(cols - 1)) {
-            l++;
-        }
-
-        mvprintw(y, 0, "%.*s", (int)l, text + start);
+    for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
+        mvprintw(y, 0, "%.*s", cols > 1 ? cols - 1 : 0, layout.lines[i]);
         y++;
-        line++;
-
-        start += l;
-        if (start < end && text[start] == '\n') {
-            start++;
-        }
     }
 
+    pagination_free(&layout);
     epub_free_text(text);
 
     draw_status(st, rows, cols);
@@ -739,35 +778,26 @@ static void handle_library_input(NcursesState *st, int ch, int *running) {
     }
 }
 
+static void handle_global_quit(NcursesState *st, int ch, int *running) {
+    if (st == NULL || running == NULL) {
+        return;
+    }
+
+    if (st->mode == SCREEN_PROMPT) {
+        return;
+    }
+
+    if (ch == 'q' || ch == 'Q') {
+        if (st->has_runtime) {
+            (void)reader_runtime_save_position(st->lib, &st->runtime);
+        }
+        *running = 0;
+    }
+}
+
 static void handle_reader_input(NcursesState *st, int ch) {
     if (!st->has_runtime) {
         st->mode = SCREEN_LIBRARY;
-        return;
-    }
-
-    if (ch == 27) {
-        st->mode = SCREEN_LIBRARY;
-        reader_runtime_save_position(st->lib, &st->runtime);
-        return;
-    }
-
-    if (ch == KEY_RIGHT) {
-        int rc = reader_runtime_next(st->lib, &st->runtime, READER_PAGE_CHARS);
-        if (rc == 1) {
-            set_status(st, "End of book");
-        } else if (rc != 0) {
-            set_status(st, "Failed to move next");
-        }
-        return;
-    }
-
-    if (ch == KEY_LEFT) {
-        int rc = reader_runtime_prev(st->lib, &st->runtime, READER_PAGE_CHARS);
-        if (rc == 1) {
-            set_status(st, "At beginning");
-        } else if (rc != 0) {
-            set_status(st, "Failed to move prev");
-        }
         return;
     }
 
@@ -790,6 +820,46 @@ static void handle_reader_input(NcursesState *st, int ch) {
             }
         }
         return;
+    }
+
+    {
+        int rows;
+        int cols;
+        size_t max_lines;
+        size_t max_cols;
+
+        getmaxyx(stdscr, rows, cols);
+        reader_view_dims(rows, cols, &max_lines, &max_cols);
+
+        if (ch == 'q' || ch == 'Q') {
+            return;
+        }
+
+        if (ch == 27) {
+            st->mode = SCREEN_LIBRARY;
+            reader_runtime_save_position(st->lib, &st->runtime);
+            return;
+        }
+
+        if (ch == KEY_RIGHT) {
+            int rc = reader_runtime_next_layout(st->lib, &st->runtime, max_lines, max_cols);
+            if (rc == 1) {
+                set_status(st, "End of book");
+            } else if (rc != 0) {
+                set_status(st, "Failed to move next");
+            }
+            return;
+        }
+
+        if (ch == KEY_LEFT) {
+            int rc = reader_runtime_prev_layout(st->lib, &st->runtime, max_lines, max_cols);
+            if (rc == 1) {
+                set_status(st, "At beginning");
+            } else if (rc != 0) {
+                set_status(st, "Failed to move prev");
+            }
+            return;
+        }
     }
 
     if (ch == 'b' || ch == 'B') {
@@ -966,6 +1036,7 @@ int ui_ncurses_run(Library *lib) {
         copy_safe(st.picker_dir, sizeof(st.picker_dir), "/");
     }
 
+    setlocale(LC_ALL, "");
     initscr();
     cbreak();
     noecho();
@@ -987,6 +1058,11 @@ int ui_ncurses_run(Library *lib) {
 
         ch = getch();
         if (ch == ERR) {
+            continue;
+        }
+
+        handle_global_quit(&st, ch, &running);
+        if (!running) {
             continue;
         }
 

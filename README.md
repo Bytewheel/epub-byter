@@ -92,11 +92,18 @@ GUI controls:
 
 - Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system
 - File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
+- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words
 
 ncurses controls:
 
 - Library: `a` file picker, `/` manual path, arrows navigate, Enter open
 - File picker: arrows navigate, Enter select/open, Backspace parent, `r` refresh, `Esc` cancel, `/` manual path
+- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation
+
+CLI abbreviations:
+
+- Library: `h` help, `a` add, `l` list, `o` open, `m` marks, `q` quit
+- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `b`/`q` back
 
 ## CLI Commands
 

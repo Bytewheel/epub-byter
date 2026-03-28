@@ -16,6 +16,7 @@ add_library(bytewheel_core STATIC
   src/library.c
   src/epub.c
   src/reader_position.c
+  src/pagination.c
   src/reader_runtime.c
   src/library_actions.c
 )

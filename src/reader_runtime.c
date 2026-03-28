@@ -1,5 +1,7 @@
 #include "reader_runtime.h"
 
+#include "pagination.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,6 +15,54 @@ static size_t page_count_for_len(size_t len, size_t page_chars) {
 
     pages = (len + page_chars - 1) / page_chars;
     return pages == 0 ? 1 : pages;
+}
+
+static int runtime_page_dims(size_t *max_lines_out, size_t *max_cols_out) {
+    const char *lines_env;
+    const char *cols_env;
+    char *end = NULL;
+    unsigned long lines_raw;
+    unsigned long cols_raw;
+    size_t lines;
+    size_t cols;
+
+    if (max_lines_out == NULL || max_cols_out == NULL) {
+        return -1;
+    }
+
+    lines_env = getenv("LINES");
+    cols_env = getenv("COLUMNS");
+
+    lines_raw = 30;
+    cols_raw = 100;
+
+    if (lines_env != NULL && lines_env[0] != '\0') {
+        lines_raw = strtoul(lines_env, &end, 10);
+        if (end == lines_env || *end != '\0') {
+            lines_raw = 30;
+        }
+    }
+
+    if (cols_env != NULL && cols_env[0] != '\0') {
+        cols_raw = strtoul(cols_env, &end, 10);
+        if (end == cols_env || *end != '\0') {
+            cols_raw = 100;
+        }
+    }
+
+    lines = lines_raw > 8 ? (size_t)(lines_raw - 8) : 22;
+    cols = cols_raw > 4 ? (size_t)(cols_raw - 2) : 78;
+
+    if (lines < 8) {
+        lines = 8;
+    }
+    if (cols < 20) {
+        cols = 20;
+    }
+
+    *max_lines_out = lines;
+    *max_cols_out = cols;
+    return 0;
 }
 
 static int parse_package_cfi(const char *cfi,
@@ -166,6 +216,9 @@ static int clamp_position(ReaderRuntime *runtime, size_t page_chars) {
     char *text = NULL;
     size_t len = 0;
     size_t page_count = 1;
+    size_t max_lines;
+    size_t max_cols;
+    size_t start;
 
     if (runtime == NULL) {
         return -1;
@@ -186,7 +239,20 @@ static int clamp_position(ReaderRuntime *runtime, size_t page_chars) {
         return -1;
     }
 
-    if (runtime->pos.char_offset >= len && page_count > 0) {
+    if (runtime->pos.char_offset > len) {
+        runtime->pos.char_offset = len;
+    }
+
+    if (runtime_page_dims(&max_lines, &max_cols) == 0) {
+        if (pagination_page_start_for_offset(text,
+                                             len,
+                                             runtime->pos.char_offset,
+                                             max_lines,
+                                             max_cols,
+                                             &start) == 0) {
+            runtime->pos.char_offset = start;
+        }
+    } else if (runtime->pos.char_offset >= len && page_count > 0) {
         runtime->pos.char_offset = (page_count - 1) * page_chars;
     }
 
@@ -227,13 +293,15 @@ int reader_runtime_load_current_text(const ReaderRuntime *runtime,
                                      size_t page_chars) {
     size_t len;
 
-    if (runtime == NULL || text_out == NULL || text_len_out == NULL || page_count_out == NULL) {
+    if (runtime == NULL || text_out == NULL || text_len_out == NULL) {
         return -1;
     }
 
     *text_out = NULL;
     *text_len_out = 0;
-    *page_count_out = 1;
+    if (page_count_out != NULL) {
+        *page_count_out = 1;
+    }
 
     if (runtime->epub.chapter_count == 0 || runtime->pos.chapter >= runtime->epub.chapter_count) {
         return -1;
@@ -247,7 +315,9 @@ int reader_runtime_load_current_text(const ReaderRuntime *runtime,
 
     len = strlen(*text_out);
     *text_len_out = len;
-    *page_count_out = page_count_for_len(len, page_chars);
+    if (page_count_out != NULL) {
+        *page_count_out = page_count_for_len(len, page_chars);
+    }
     return 0;
 }
 
@@ -379,6 +449,201 @@ int reader_runtime_goto_page(Library *lib,
     }
 
     reader_set_page_offset(&runtime->pos, page_idx, page_chars);
+    epub_free_text(text);
+
+    if (reader_runtime_save_position(lib, runtime) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int reader_runtime_next_layout(Library *lib,
+                               ReaderRuntime *runtime,
+                               size_t max_lines,
+                               size_t max_cols) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t page_count = 1;
+    size_t current_start;
+    PageLayout layout;
+    int rc = 0;
+
+    if (runtime == NULL || max_lines == 0 || max_cols == 0) {
+        return -1;
+    }
+
+    if (reader_runtime_load_current_text(runtime,
+                                         &text,
+                                         &text_len,
+                                         &page_count,
+                                         READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+    (void)page_count;
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &current_start) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (pagination_layout(text,
+                          text_len,
+                          current_start,
+                          max_lines,
+                          max_cols,
+                          &layout) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (layout.has_more && layout.next_offset > current_start) {
+        runtime->pos.char_offset = layout.next_offset;
+    } else if (runtime->pos.chapter + 1 < runtime->epub.chapter_count) {
+        runtime->pos.chapter++;
+        runtime->pos.char_offset = 0;
+    } else {
+        rc = 1;
+    }
+
+    pagination_free(&layout);
+    epub_free_text(text);
+
+    if (rc == 0 && reader_runtime_save_position(lib, runtime) != 0) {
+        return -1;
+    }
+
+    return rc;
+}
+
+int reader_runtime_prev_layout(Library *lib,
+                               ReaderRuntime *runtime,
+                               size_t max_lines,
+                               size_t max_cols) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t page_count = 1;
+    size_t current_start;
+    size_t prev_start;
+
+    if (runtime == NULL || max_lines == 0 || max_cols == 0) {
+        return -1;
+    }
+
+    if (reader_runtime_load_current_text(runtime,
+                                         &text,
+                                         &text_len,
+                                         &page_count,
+                                         READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+    (void)page_count;
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &current_start) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (current_start > 0) {
+        if (pagination_prev_page_start(text,
+                                       text_len,
+                                       current_start,
+                                       max_lines,
+                                       max_cols,
+                                       &prev_start) != 0) {
+            epub_free_text(text);
+            return -1;
+        }
+        runtime->pos.char_offset = prev_start;
+    } else if (runtime->pos.chapter > 0) {
+        runtime->pos.chapter--;
+        runtime->pos.char_offset = 0;
+
+        epub_free_text(text);
+        text = NULL;
+
+        if (reader_runtime_load_current_text(runtime,
+                                             &text,
+                                             &text_len,
+                                             &page_count,
+                                             READER_PAGE_CHARS) != 0) {
+            return -1;
+        }
+
+        if (pagination_last_page_start(text,
+                                       text_len,
+                                       max_lines,
+                                       max_cols,
+                                       &prev_start) != 0) {
+            epub_free_text(text);
+            return -1;
+        }
+        runtime->pos.char_offset = prev_start;
+    } else {
+        epub_free_text(text);
+        return 1;
+    }
+
+    epub_free_text(text);
+
+    if (reader_runtime_save_position(lib, runtime) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int reader_runtime_goto_page_layout(Library *lib,
+                                    ReaderRuntime *runtime,
+                                    size_t page_idx,
+                                    size_t max_lines,
+                                    size_t max_cols) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t page_count = 1;
+    size_t start;
+    size_t total_pages;
+
+    if (runtime == NULL || max_lines == 0 || max_cols == 0) {
+        return -1;
+    }
+
+    if (reader_runtime_load_current_text(runtime,
+                                         &text,
+                                         &text_len,
+                                         &page_count,
+                                         READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+    (void)page_count;
+
+    total_pages = pagination_page_count(text, text_len, max_lines, max_cols);
+    if (page_idx >= total_pages) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (pagination_page_start_for_index(text,
+                                        text_len,
+                                        page_idx,
+                                        max_lines,
+                                        max_cols,
+                                        &start) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    runtime->pos.char_offset = start;
     epub_free_text(text);
 
     if (reader_runtime_save_position(lib, runtime) != 0) {

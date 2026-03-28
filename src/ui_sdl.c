@@ -1,6 +1,7 @@
 #include "ui_sdl.h"
 
 #include "library_actions.h"
+#include "pagination.h"
 #include "reader_position.h"
 #include "reader_runtime.h"
 
@@ -105,7 +106,6 @@ typedef struct {
 
     char *chapter_text;
     size_t chapter_text_len;
-    size_t chapter_page_count;
     size_t chapter_cache_idx;
     int chapter_cache_valid;
 
@@ -724,7 +724,6 @@ static void reader_clear_cache(GuiState *st) {
     }
 
     st->chapter_text_len = 0;
-    st->chapter_page_count = 1;
     st->chapter_cache_idx = 0;
     st->chapter_cache_valid = 0;
 }
@@ -742,7 +741,7 @@ static int reader_ensure_cache(GuiState *st) {
     if (reader_runtime_load_current_text(&st->runtime,
                                          &st->chapter_text,
                                          &st->chapter_text_len,
-                                         &st->chapter_page_count,
+                                         NULL,
                                          READER_PAGE_CHARS) != 0) {
         return -1;
     }
@@ -750,9 +749,8 @@ static int reader_ensure_cache(GuiState *st) {
     st->chapter_cache_idx = st->runtime.pos.chapter;
     st->chapter_cache_valid = 1;
 
-    if (st->runtime.pos.char_offset >= st->chapter_text_len && st->chapter_page_count > 0) {
-        size_t last_page = st->chapter_page_count - 1;
-        reader_set_page_offset(&st->runtime.pos, last_page, READER_PAGE_CHARS);
+    if (st->runtime.pos.char_offset > st->chapter_text_len) {
+        st->runtime.pos.char_offset = st->chapter_text_len;
         reader_runtime_save_position(st->lib, &st->runtime);
     }
 
@@ -1189,11 +1187,15 @@ static void render_library(GuiState *st) {
 static void render_reader(GuiState *st) {
     char line[256];
     size_t page_idx;
-    size_t start;
-    size_t end;
-    char *slice;
-    size_t slice_len;
+    size_t page_count;
+    size_t page_start;
+    size_t max_lines;
+    size_t max_cols;
+    PageLayout layout;
     Rect page;
+    int line_h;
+    int max_draw_lines;
+    int i;
 
     draw_gradient_bg(st);
 
@@ -1209,20 +1211,54 @@ static void render_reader(GuiState *st) {
         return;
     }
 
-    page_idx = reader_page_index(&st->runtime.pos, READER_PAGE_CHARS);
-    if (page_idx >= st->chapter_page_count) {
-        page_idx = st->chapter_page_count - 1;
-        reader_set_page_offset(&st->runtime.pos, page_idx, READER_PAGE_CHARS);
-        reader_runtime_save_position(st->lib, &st->runtime);
+    line_h = TTF_FontLineSkip(st->font_main);
+    if (line_h <= 0) {
+        line_h = 22;
     }
 
-    start = st->runtime.pos.char_offset;
-    end = start + READER_PAGE_CHARS;
-    if (start > st->chapter_text_len) {
-        start = st->chapter_text_len;
+    max_draw_lines = (st->win_h - 206) / line_h;
+    if (max_draw_lines < 1) {
+        max_draw_lines = 1;
     }
-    if (end > st->chapter_text_len) {
-        end = st->chapter_text_len;
+
+    max_lines = (size_t)max_draw_lines;
+    max_cols = (size_t)((st->win_w - 68) / 10);
+    if (max_cols < 12) {
+        max_cols = 12;
+    }
+
+    if (pagination_page_start_for_offset(st->chapter_text,
+                                         st->chapter_text_len,
+                                         st->runtime.pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &page_start) != 0) {
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate chapter.");
+        render_status_bar(st);
+        return;
+    }
+
+    if (st->runtime.pos.char_offset != page_start) {
+        st->runtime.pos.char_offset = page_start;
+        (void)reader_runtime_save_position(st->lib, &st->runtime);
+    }
+
+    page_count = pagination_page_count(st->chapter_text, st->chapter_text_len, max_lines, max_cols);
+    page_idx = pagination_page_index(st->chapter_text,
+                                     st->chapter_text_len,
+                                     st->runtime.pos.char_offset,
+                                     max_lines,
+                                     max_cols);
+
+    if (pagination_layout(st->chapter_text,
+                          st->chapter_text_len,
+                          st->runtime.pos.char_offset,
+                          max_lines,
+                          max_cols,
+                          &layout) != 0) {
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate chapter.");
+        render_status_bar(st);
+        return;
     }
 
     draw_text(st->renderer, st->font_title, st->theme.ink, 22, 18, st->runtime.book->title);
@@ -1232,7 +1268,7 @@ static void render_reader(GuiState *st) {
              st->runtime.pos.chapter + 1,
              st->runtime.epub.chapter_count,
              page_idx + 1,
-             st->chapter_page_count);
+             page_count);
     draw_text(st->renderer, st->font_main, st->theme.soft, 24, 58, line);
     draw_text(st->renderer,
               st->font_small,
@@ -1247,21 +1283,16 @@ static void render_reader(GuiState *st) {
     page.h = st->win_h - 160;
     rounded_box(st->renderer, page, 18, st->theme.panel, st->theme.panel_border, 1);
 
-    slice_len = end > start ? (end - start) : 0;
-    slice = (char *)malloc(slice_len + 1);
-    if (slice != NULL) {
-        if (slice_len > 0) {
-            memcpy(slice, st->chapter_text + start, slice_len);
-        }
-        slice[slice_len] = '\0';
-
-        draw_text_wrapped(st->renderer,
-                          st->font_main,
-                          st->theme.ink,
-                          (Rect){34, 128, st->win_w - 68, st->win_h - 206},
-                          slice);
-        free(slice);
+    for (i = 0; i < (int)layout.line_count && i < max_draw_lines; ++i) {
+        draw_text(st->renderer,
+                  st->font_main,
+                  st->theme.ink,
+                  34,
+                  128 + i * line_h,
+                  layout.lines[(size_t)i]);
     }
+
+    pagination_free(&layout);
 
     render_status_bar(st);
 }
@@ -1500,36 +1531,6 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
         return;
     }
 
-    if (key == SDLK_RIGHT || key == SDLK_SPACE || key == SDLK_PAGEDOWN) {
-        size_t chapter_before = st->runtime.pos.chapter;
-        int rc = reader_runtime_next(st->lib, &st->runtime, READER_PAGE_CHARS);
-        if (rc == 1) {
-            set_status(st, "End of book");
-        } else if (rc != 0) {
-            set_status(st, "Failed to go next");
-        }
-
-        if (chapter_before != st->runtime.pos.chapter) {
-            reader_clear_cache(st);
-        }
-        return;
-    }
-
-    if (key == SDLK_LEFT || key == SDLK_PAGEUP) {
-        size_t chapter_before = st->runtime.pos.chapter;
-        int rc = reader_runtime_prev(st->lib, &st->runtime, READER_PAGE_CHARS);
-        if (rc == 1) {
-            set_status(st, "At start of book");
-        } else if (rc != 0) {
-            set_status(st, "Failed to go previous");
-        }
-
-        if (chapter_before != st->runtime.pos.chapter) {
-            reader_clear_cache(st);
-        }
-        return;
-    }
-
     if (key == SDLK_UP) {
         if (st->runtime.pos.chapter > 0) {
             if (reader_runtime_goto_chapter(st->lib,
@@ -1553,6 +1554,59 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
             }
         }
         return;
+    }
+
+    {
+        size_t max_lines;
+        size_t max_cols;
+
+        {
+            int line_h = TTF_FontLineSkip(st->font_main);
+            int lines = 1;
+            if (line_h <= 0) {
+                line_h = 22;
+            }
+            lines = (st->win_h - 206) / line_h;
+            if (lines < 1) {
+                lines = 1;
+            }
+
+            max_lines = (size_t)lines;
+            max_cols = (size_t)((st->win_w - 68) / 10);
+            if (max_cols < 12) {
+                max_cols = 12;
+            }
+        }
+
+        if (key == SDLK_RIGHT || key == SDLK_SPACE || key == SDLK_PAGEDOWN) {
+            size_t chapter_before = st->runtime.pos.chapter;
+            int rc = reader_runtime_next_layout(st->lib, &st->runtime, max_lines, max_cols);
+            if (rc == 1) {
+                set_status(st, "End of book");
+            } else if (rc != 0) {
+                set_status(st, "Failed to go next");
+            }
+
+            if (chapter_before != st->runtime.pos.chapter) {
+                reader_clear_cache(st);
+            }
+            return;
+        }
+
+        if (key == SDLK_LEFT || key == SDLK_PAGEUP) {
+            size_t chapter_before = st->runtime.pos.chapter;
+            int rc = reader_runtime_prev_layout(st->lib, &st->runtime, max_lines, max_cols);
+            if (rc == 1) {
+                set_status(st, "At start of book");
+            } else if (rc != 0) {
+                set_status(st, "Failed to go previous");
+            }
+
+            if (chapter_before != st->runtime.pos.chapter) {
+                reader_clear_cache(st);
+            }
+            return;
+        }
     }
 
     if (key == SDLK_b) {
