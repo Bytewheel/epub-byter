@@ -1,0 +1,112 @@
+# ByteWheel eReader (C)
+
+A cross-platform eReader project in C with EPUB support, multi-book library management, reading position persistence, and manual bookmarks.
+
+## What You Get
+
+- Core EPUB reader engine (`bytewheel_core`)
+- Terminal CLI app (`bytewheel_ereader`)
+- Optional ncurses TUI app (`bytewheel_ereader_ncurses`)
+- SDL2 desktop GUI app (`bytewheel_ereader_gui`)
+
+## Features
+
+- Multi-book library (`add`, `list`, `open`)
+- EPUB metadata and chapter indexing
+- Persisted reading location per book
+- Manual bookmarks per book
+- Resume support when reopening books
+- Portable CFI-like stored location format with element paths + ID assertions (`epubcfi(/6/<spine>!/<path>[id]:<offset>)`)
+
+## Dependencies
+
+Required for core + CLI:
+
+- C compiler with C11 support
+- CMake 3.16+
+- `libzip`
+- `libxml2`
+
+Optional:
+
+- ncurses TUI: `ncursesw`
+- GUI: `SDL2`, `SDL2_ttf`
+
+## Build
+
+Minimal (core + CLI only):
+
+```bash
+cmake -S . -B build -DBYTEWHEEL_ENABLE_NCURSES=OFF -DBYTEWHEEL_ENABLE_GUI=OFF
+cmake --build build
+```
+
+With ncurses and GUI:
+
+```bash
+cmake -S . -B build -DBYTEWHEEL_ENABLE_NCURSES=ON -DBYTEWHEEL_ENABLE_GUI=ON
+cmake --build build
+```
+
+## Run
+
+CLI:
+
+```bash
+./build/bytewheel_ereader
+```
+
+ncurses (when enabled):
+
+```bash
+./build/bytewheel_ereader_ncurses
+```
+
+GUI (when enabled):
+
+```bash
+./build/bytewheel_ereader_gui
+```
+
+All apps support a custom DB location:
+
+```bash
+--db /path/to/library.db
+```
+
+GUI supports a custom font path:
+
+```bash
+--font /path/to/font.ttf
+```
+
+## CLI Commands
+
+Library mode:
+
+- `help`
+- `add <epub_path>`
+- `list`
+- `open <book_id|index>`
+- `marks <book_id|index>`
+- `quit`
+
+Reader mode:
+
+- `show`
+- `next`
+- `prev`
+- `goto <chapter>`
+- `page <num>`
+- `where`
+- `mark <name>`
+- `marks`
+- `jump <name>`
+- `back`
+
+## Notes
+
+- EPUB support is text-focused and extracts readable text from XHTML/HTML spine items.
+- Library state is file-backed (`bytewheel_library.db` by default).
+- Stored locations now include chapter spine + local element path + optional ID assertion + character offset (closer to canonical EPUB CFI behavior).
+- Backward compatibility is retained for older `chapter:x` and `chapter:x:page:y` values.

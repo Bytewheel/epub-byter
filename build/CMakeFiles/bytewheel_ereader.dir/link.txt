@@ -1,0 +1,1 @@
+/usr/bin/cc -Wl,--dependency-file=CMakeFiles/bytewheel_ereader.dir/link.d CMakeFiles/bytewheel_ereader.dir/src/main.c.o -o bytewheel_ereader  libbytewheel_core.a /usr/lib64/libzip.so /usr/lib64/libxml2.so

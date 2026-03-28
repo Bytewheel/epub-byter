@@ -1,0 +1,39 @@
+#ifndef READER_RUNTIME_H
+#define READER_RUNTIME_H
+
+#include "epub.h"
+#include "library.h"
+#include "reader_position.h"
+
+#include <stddef.h>
+
+#define READER_PAGE_CHARS 1800
+
+typedef struct {
+    BookRecord *book;
+    EpubBook epub;
+    ReaderPosition pos;
+} ReaderRuntime;
+
+int reader_runtime_open(Library *lib, const char *book_id, ReaderRuntime *runtime);
+
+int reader_runtime_load_current_text(const ReaderRuntime *runtime,
+                                     char **text_out,
+                                     size_t *text_len_out,
+                                     size_t *page_count_out,
+                                     size_t page_chars);
+
+int reader_runtime_save_position(Library *lib, const ReaderRuntime *runtime);
+
+int reader_runtime_next(Library *lib, ReaderRuntime *runtime, size_t page_chars);
+int reader_runtime_prev(Library *lib, ReaderRuntime *runtime, size_t page_chars);
+int reader_runtime_goto_chapter(Library *lib, ReaderRuntime *runtime, size_t chapter_idx);
+int reader_runtime_goto_page(Library *lib,
+                             ReaderRuntime *runtime,
+                             size_t page_idx,
+                             size_t page_chars);
+
+int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name);
+int reader_runtime_jump_bookmark(Library *lib, ReaderRuntime *runtime, const char *name);
+
+#endif
