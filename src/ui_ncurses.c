@@ -117,6 +117,138 @@ static int init_sixel_image_backend(void) {
     return 0;
 }
 
+static int terminal_is_kitty(void) {
+    const char *term;
+
+    if (getenv("KITTY_WINDOW_ID") != NULL || getenv("KITTY_PID") != NULL) {
+        return 1;
+    }
+
+    term = getenv("TERM");
+    if (term != NULL && strstr(term, "kitty") != NULL) {
+        return 1;
+    }
+
+    return 0;
+}
+
+static size_t base64_encode_bytes(const unsigned char *src,
+                                  size_t src_len,
+                                  char *dst,
+                                  size_t dst_size) {
+    static const char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t in_pos = 0;
+    size_t out_pos = 0;
+
+    if (src == NULL || dst == NULL || dst_size == 0) {
+        return 0;
+    }
+
+    while (in_pos + 3 <= src_len) {
+        unsigned int triple = ((unsigned int)src[in_pos] << 16) |
+                              ((unsigned int)src[in_pos + 1] << 8) |
+                              (unsigned int)src[in_pos + 2];
+
+        if (out_pos + 5 > dst_size) {
+            break;
+        }
+
+        dst[out_pos++] = table[(triple >> 18) & 0x3F];
+        dst[out_pos++] = table[(triple >> 12) & 0x3F];
+        dst[out_pos++] = table[(triple >> 6) & 0x3F];
+        dst[out_pos++] = table[triple & 0x3F];
+        in_pos += 3;
+    }
+
+    if (in_pos < src_len) {
+        unsigned int a = (unsigned int)src[in_pos++];
+        unsigned int b = in_pos < src_len ? (unsigned int)src[in_pos] : 0;
+
+        if (out_pos + 5 <= dst_size) {
+            dst[out_pos++] = table[(a >> 2) & 0x3F];
+            dst[out_pos++] = table[((a & 0x03) << 4) | ((b >> 4) & 0x0F)];
+            if (in_pos < src_len) {
+                dst[out_pos++] = table[(b & 0x0F) << 2];
+                dst[out_pos++] = '=';
+            } else {
+                dst[out_pos++] = '=';
+                dst[out_pos++] = '=';
+            }
+        }
+    }
+
+    dst[out_pos] = '\0';
+    return out_pos;
+}
+
+static int kitty_draw_rgb24(const unsigned char *pixels,
+                            int image_width,
+                            int image_height,
+                            int width_px,
+                            int height_px) {
+    size_t total_bytes;
+    size_t sent = 0;
+    int first = 1;
+    int cell_cols;
+    int cell_rows;
+
+    if (pixels == NULL || image_width <= 0 || image_height <= 0) {
+        return -1;
+    }
+
+    total_bytes = (size_t)image_width * (size_t)image_height * 3;
+    if (total_bytes == 0) {
+        return -1;
+    }
+
+    cell_cols = width_px > 0 ? width_px / 8 : 80;
+    cell_rows = height_px > 0 ? height_px / 16 : 12;
+    if (cell_cols < 1) {
+        cell_cols = 1;
+    }
+    if (cell_rows < 1) {
+        cell_rows = 1;
+    }
+
+    while (sent < total_bytes) {
+        size_t chunk = total_bytes - sent;
+        char encoded[4097];
+        size_t encoded_len;
+        int more;
+
+        if (chunk > 3072) {
+            chunk = 3072;
+        }
+
+        encoded_len = base64_encode_bytes(pixels + sent,
+                                          chunk,
+                                          encoded,
+                                          sizeof(encoded));
+        if (encoded_len == 0) {
+            return -1;
+        }
+
+        more = (sent + chunk < total_bytes) ? 1 : 0;
+        if (first) {
+            printf("\x1b_Ga=T,f=24,s=%d,v=%d,c=%d,r=%d,m=%d;%s\x1b\\",
+                   image_width,
+                   image_height,
+                   cell_cols,
+                   cell_rows,
+                   more,
+                   encoded);
+            first = 0;
+        } else {
+            printf("\x1b_Gm=%d;%s\x1b\\", more, encoded);
+        }
+
+        sent += chunk;
+    }
+
+    fflush(stdout);
+    return 0;
+}
+
 static int decode_image_bytes_rgb24(const unsigned char *data,
                                     size_t data_size,
                                     int max_width_px,
@@ -254,6 +386,12 @@ static int sixel_draw_image_bytes(const unsigned char *data,
         pixels == NULL || image_width <= 0 || image_height <= 0) {
         free(pixels);
         return -1;
+    }
+
+    if (terminal_is_kitty()) {
+        int rc = kitty_draw_rgb24(pixels, image_width, image_height, width_px, height_px);
+        free(pixels);
+        return rc;
     }
 
     st = sixel_encoder_new(&encoder, NULL);

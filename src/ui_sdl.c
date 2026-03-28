@@ -812,7 +812,9 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
                                       int max_height,
                                       int line_h,
                                       int *rows_out,
-                                      int *box_h_out) {
+                                      int *box_h_out,
+                                      int *scaled_w_out,
+                                      int *scaled_h_out) {
     SDL_RWops *rw;
     SDL_Surface *surface;
     float scale;
@@ -820,12 +822,15 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
     int rows;
     int box_h;
 
-    if (rows_out == NULL || box_h_out == NULL || line_h <= 0 || max_width <= 0 || max_height <= 0) {
+    if (rows_out == NULL || box_h_out == NULL || scaled_w_out == NULL || scaled_h_out == NULL ||
+        line_h <= 0 || max_width <= 0 || max_height <= 0) {
         return -1;
     }
 
     *rows_out = 6;
     *box_h_out = line_h * 6;
+    *scaled_w_out = max_width / 2;
+    *scaled_h_out = line_h * 4;
 
     if (bytes == NULL || bytes_size == 0) {
         return -1;
@@ -871,6 +876,8 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
 
     *rows_out = rows;
     *box_h_out = rows * line_h;
+    *scaled_w_out = (int)((float)surface->w * scale);
+    *scaled_h_out = draw_h;
     SDL_FreeSurface(surface);
     return 0;
 }
@@ -1454,6 +1461,8 @@ static void render_reader(GuiState *st) {
                 SDL_Texture *texture = NULL;
                 int estimated_rows = 6;
                 int image_box_h = line_h * 6;
+                int scaled_w = content_w / 2;
+                int scaled_h = line_h * 4;
                 Rect img_box;
                 int max_image_box_h;
 
@@ -1480,14 +1489,22 @@ static void render_reader(GuiState *st) {
                                                max_image_box_h,
                                                line_h,
                                                &estimated_rows,
-                                               &image_box_h) != 0) {
+                                               &image_box_h,
+                                               &scaled_w,
+                                               &scaled_h) != 0) {
                     estimated_rows = 6;
                     image_box_h = line_h * 6;
                 }
 
                 img_box.x = content_x + 18;
                 img_box.y = y + line_h;
-                img_box.w = content_w - 18;
+                img_box.w = scaled_w + 24;
+                if (img_box.w > content_w - 18) {
+                    img_box.w = content_w - 18;
+                }
+                if (img_box.w < 80) {
+                    img_box.w = 80;
+                }
                 img_box.h = image_box_h;
 
                 if (y + line_h + image_box_h > page.y + page.h - 12) {
@@ -1520,23 +1537,23 @@ static void render_reader(GuiState *st) {
                     int tw = 0;
                     int th = 0;
                     SDL_Rect dst;
-                    float scale;
 
                     SDL_QueryTexture(texture, NULL, NULL, &tw, &th);
                     if (tw > 0 && th > 0) {
-                        scale = (float)(img_box.w - 10) / (float)tw;
-                        if ((float)(img_box.h - 10) / (float)th < scale) {
-                            scale = (float)(img_box.h - 10) / (float)th;
+                        dst.w = scaled_w;
+                        dst.h = scaled_h;
+                        if (dst.w > img_box.w - 10) {
+                            dst.w = img_box.w - 10;
                         }
-                        if (scale > 1.0f) {
-                            scale = 1.0f;
+                        if (dst.h > img_box.h - 10) {
+                            dst.h = img_box.h - 10;
                         }
-                        if (scale <= 0.0f) {
-                            scale = 0.1f;
+                        if (dst.w < 1) {
+                            dst.w = 1;
                         }
-
-                        dst.w = (int)((float)tw * scale);
-                        dst.h = (int)((float)th * scale);
+                        if (dst.h < 1) {
+                            dst.h = 1;
+                        }
                         dst.x = img_box.x + (img_box.w - dst.w) / 2;
                         dst.y = img_box.y + (img_box.h - dst.h) / 2;
                         SDL_RenderCopy(st->renderer, texture, NULL, &dst);

@@ -1965,16 +1965,8 @@ static int append_image(EpubImage *images_out,
                         size_t *count_io,
                         const char *path,
                         const char *label) {
-    size_t i;
-
     if (images_out == NULL || count_io == NULL || path == NULL || path[0] == '\0') {
         return 0;
-    }
-
-    for (i = 0; i < *count_io; ++i) {
-        if (strcmp(images_out[i].path, path) == 0) {
-            return 0;
-        }
     }
 
     if (*count_io >= max_images) {
