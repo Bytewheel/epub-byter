@@ -68,6 +68,14 @@ GUI (when enabled):
 ./build/bytewheel_ereader_gui
 ```
 
+GUI theme mode:
+
+```bash
+./build/bytewheel_ereader_gui --theme system
+./build/bytewheel_ereader_gui --theme light
+./build/bytewheel_ereader_gui --theme dark
+```
+
 All apps support a custom DB location:
 
 ```bash
@@ -79,6 +87,16 @@ GUI supports a custom font path:
 ```bash
 --font /path/to/font.ttf
 ```
+
+GUI controls:
+
+- Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system
+- File picker: arrows to navigate, Enter to open/select, Backspace parent, `/` manual path
+
+ncurses controls:
+
+- Library: `a` file picker, `/` manual path, arrows navigate, Enter open
+- File picker: arrows navigate, Enter or `a` select/open, `Esc` cancel, `/` manual path
 
 ## CLI Commands
 

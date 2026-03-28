@@ -7,37 +7,95 @@
 #if defined(_WIN32)
 #include <SDL.h>
 #include <SDL_ttf.h>
+#include <limits.h>
+#define CASECMP _stricmp
+#define PATH_SEP '\\'
+#define PATH_SEP_STR "\\"
 #else
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <strings.h>
+#define CASECMP strcasecmp
+#define PATH_SEP '/'
+#define PATH_SEP_STR "/"
 #endif
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 #ifndef SDL_HINT_RENDER_VSYNC
 #define SDL_HINT_RENDER_VSYNC "SDL_RENDER_VSYNC"
 #endif
 
+#define PICKER_MAX_ENTRIES 2048
+
 typedef enum {
     GUI_LIBRARY = 0,
     GUI_READER = 1,
-    GUI_PROMPT = 2
+    GUI_PROMPT = 2,
+    GUI_FILE_PICKER = 3
 } GuiScreen;
 
-enum {
+typedef enum {
     GUI_PROMPT_NONE = 0,
     GUI_PROMPT_ADD_BOOK = 1,
     GUI_PROMPT_BOOKMARK = 2,
     GUI_PROMPT_JUMP = 3
-};
+} GuiPromptAction;
+
+typedef enum {
+    THEME_MODE_SYSTEM = 0,
+    THEME_MODE_LIGHT = 1,
+    THEME_MODE_DARK = 2
+} ThemeMode;
+
+typedef struct {
+    int x;
+    int y;
+    int w;
+    int h;
+} Rect;
+
+typedef struct {
+    char name[PATH_MAX_LEN];
+    char path[PATH_MAX_LEN];
+    int is_dir;
+} PickerEntry;
+
+typedef struct {
+    SDL_Color bg_top;
+    SDL_Color bg_bottom;
+    SDL_Color blob_a;
+    SDL_Color blob_b;
+    SDL_Color panel;
+    SDL_Color panel_border;
+    SDL_Color card;
+    SDL_Color card_active;
+    SDL_Color card_border;
+    SDL_Color ink;
+    SDL_Color soft;
+    SDL_Color accent;
+    SDL_Color status_bg;
+    SDL_Color status_fg;
+    SDL_Color overlay;
+    SDL_Color prompt_panel;
+    SDL_Color prompt_border;
+} ThemePalette;
 
 typedef struct {
     Library *lib;
     GuiScreen screen;
     GuiScreen prompt_return_screen;
-    int prompt_action;
+    GuiPromptAction prompt_action;
 
     int selected;
     int list_scroll;
@@ -58,6 +116,16 @@ typedef struct {
     char prompt_buffer[PATH_MAX_LEN];
     size_t prompt_len;
 
+    char picker_dir[PATH_MAX_LEN];
+    PickerEntry picker_entries[PICKER_MAX_ENTRIES];
+    size_t picker_count;
+    int picker_selected;
+    int picker_scroll;
+
+    ThemeMode theme_mode;
+    ThemeMode theme_resolved;
+    ThemePalette theme;
+
     SDL_Window *window;
     SDL_Renderer *renderer;
     TTF_Font *font_title;
@@ -68,31 +136,429 @@ typedef struct {
     int win_h;
 } GuiState;
 
-typedef struct {
-    int x;
-    int y;
-    int w;
-    int h;
-} Rect;
+static void copy_safe(char *dst, size_t dst_size, const char *src) {
+    if (dst == NULL || dst_size == 0) {
+        return;
+    }
 
-static void rect_fill(SDL_Renderer *r, Rect rc, SDL_Color c) {
-    SDL_Rect s;
-    s.x = rc.x;
-    s.y = rc.y;
-    s.w = rc.w;
-    s.h = rc.h;
-    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-    SDL_RenderFillRect(r, &s);
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+
+    strncpy(dst, src, dst_size - 1);
+    dst[dst_size - 1] = '\0';
 }
 
-static void rect_outline(SDL_Renderer *r, Rect rc, SDL_Color c) {
-    SDL_Rect s;
-    s.x = rc.x;
-    s.y = rc.y;
-    s.w = rc.w;
-    s.h = rc.h;
+static void trim_spaces(char *s) {
+    size_t start;
+    size_t end;
+    size_t len;
+
+    if (s == NULL) {
+        return;
+    }
+
+    len = strlen(s);
+    start = 0;
+    while (start < len && isspace((unsigned char)s[start])) {
+        start++;
+    }
+
+    end = len;
+    while (end > start && isspace((unsigned char)s[end - 1])) {
+        end--;
+    }
+
+    if (start > 0) {
+        memmove(s, s + start, end - start);
+    }
+    s[end - start] = '\0';
+}
+
+static void unquote_if_wrapped(char *s) {
+    size_t len;
+
+    if (s == NULL) {
+        return;
+    }
+
+    len = strlen(s);
+    if (len >= 2 && ((s[0] == '"' && s[len - 1] == '"') || (s[0] == '\'' && s[len - 1] == '\''))) {
+        memmove(s, s + 1, len - 2);
+        s[len - 2] = '\0';
+    }
+}
+
+static int has_epub_ext(const char *name) {
+    const char *dot;
+
+    if (name == NULL) {
+        return 0;
+    }
+
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+
+    return CASECMP(dot, ".epub") == 0;
+}
+
+static void join_path(const char *dir, const char *name, char *out, size_t out_size) {
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    if (dir == NULL || name == NULL) {
+        return;
+    }
+
+#if defined(_WIN32)
+    if (dir[0] == '\0') {
+        snprintf(out, out_size, "%s", name);
+        return;
+    }
+    if (dir[strlen(dir) - 1] == '\\' || dir[strlen(dir) - 1] == '/') {
+        snprintf(out, out_size, "%s%s", dir, name);
+    } else {
+        snprintf(out, out_size, "%s\\%s", dir, name);
+    }
+#else
+    if (strcmp(dir, "/") == 0) {
+        snprintf(out, out_size, "/%s", name);
+    } else {
+        snprintf(out, out_size, "%s/%s", dir, name);
+    }
+#endif
+}
+
+static int is_root_dir(const char *dir) {
+    if (dir == NULL || dir[0] == '\0') {
+        return 0;
+    }
+
+#if defined(_WIN32)
+    if (strlen(dir) == 3 && isalpha((unsigned char)dir[0]) && dir[1] == ':' &&
+        (dir[2] == '\\' || dir[2] == '/')) {
+        return 1;
+    }
+    return 0;
+#else
+    return strcmp(dir, "/") == 0;
+#endif
+}
+
+static void parent_dir_of(const char *dir, char *out, size_t out_size) {
+    size_t len;
+
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    if (dir == NULL || dir[0] == '\0') {
+#if defined(_WIN32)
+        copy_safe(out, out_size, "C:\\");
+#else
+        copy_safe(out, out_size, "/");
+#endif
+        return;
+    }
+
+    if (is_root_dir(dir)) {
+        copy_safe(out, out_size, dir);
+        return;
+    }
+
+    copy_safe(out, out_size, dir);
+    len = strlen(out);
+
+    while (len > 1 && (out[len - 1] == '/' || out[len - 1] == '\\')) {
+        out[--len] = '\0';
+    }
+
+    while (len > 1 && out[len - 1] != '/' && out[len - 1] != '\\') {
+        out[--len] = '\0';
+    }
+
+    while (len > 1 && (out[len - 1] == '/' || out[len - 1] == '\\')) {
+        out[--len] = '\0';
+    }
+
+#if defined(_WIN32)
+    if (len == 2 && out[1] == ':') {
+        if (len + 1 < out_size) {
+            out[len] = '\\';
+            out[len + 1] = '\0';
+        }
+    }
+#endif
+
+    if (out[0] == '\0') {
+#if defined(_WIN32)
+        copy_safe(out, out_size, "C:\\");
+#else
+        copy_safe(out, out_size, "/");
+#endif
+    }
+}
+
+static int contains_dark_word(const char *s) {
+    const char needle[] = "dark";
+    size_t i;
+    size_t len;
+
+    if (s == NULL) {
+        return 0;
+    }
+
+    len = strlen(s);
+    if (len < sizeof(needle) - 1) {
+        return 0;
+    }
+
+    for (i = 0; i + (sizeof(needle) - 1) <= len; ++i) {
+        if (tolower((unsigned char)s[i]) == needle[0] &&
+            tolower((unsigned char)s[i + 1]) == needle[1] &&
+            tolower((unsigned char)s[i + 2]) == needle[2] &&
+            tolower((unsigned char)s[i + 3]) == needle[3]) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static ThemeMode parse_theme_mode(const char *mode) {
+    if (mode == NULL || mode[0] == '\0') {
+        return THEME_MODE_SYSTEM;
+    }
+
+    if (CASECMP(mode, "light") == 0) {
+        return THEME_MODE_LIGHT;
+    }
+
+    if (CASECMP(mode, "dark") == 0) {
+        return THEME_MODE_DARK;
+    }
+
+    return THEME_MODE_SYSTEM;
+}
+
+#if !defined(_WIN32)
+static int command_output_contains_dark(const char *cmd) {
+    FILE *p;
+    char buf[256];
+
+    p = popen(cmd, "r");
+    if (p == NULL) {
+        return 0;
+    }
+
+    if (fgets(buf, sizeof(buf), p) == NULL) {
+        pclose(p);
+        return 0;
+    }
+
+    pclose(p);
+    return contains_dark_word(buf);
+}
+#endif
+
+static ThemeMode detect_system_theme(void) {
+    const char *env_theme;
+    const char *gtk_theme;
+    const char *colorfgbg;
+
+    env_theme = getenv("BYTEWHEEL_THEME");
+    if (env_theme != NULL) {
+        ThemeMode m = parse_theme_mode(env_theme);
+        if (m != THEME_MODE_SYSTEM) {
+            return m;
+        }
+    }
+
+    gtk_theme = getenv("GTK_THEME");
+    if (gtk_theme != NULL && contains_dark_word(gtk_theme)) {
+        return THEME_MODE_DARK;
+    }
+
+    colorfgbg = getenv("COLORFGBG");
+    if (colorfgbg != NULL) {
+        const char *last = strrchr(colorfgbg, ';');
+        if (last != NULL) {
+            int bg = atoi(last + 1);
+            if (bg >= 0 && bg <= 7) {
+                return THEME_MODE_DARK;
+            }
+            if (bg >= 8 && bg <= 15) {
+                return THEME_MODE_LIGHT;
+            }
+        }
+    }
+
+#if defined(__APPLE__)
+    if (command_output_contains_dark("defaults read -g AppleInterfaceStyle 2>/dev/null")) {
+        return THEME_MODE_DARK;
+    }
+#elif !defined(_WIN32)
+    if (command_output_contains_dark("gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null")) {
+        return THEME_MODE_DARK;
+    }
+#endif
+
+    return THEME_MODE_LIGHT;
+}
+
+static void apply_theme_palette(GuiState *st) {
+    ThemeMode resolved;
+
+    if (st == NULL) {
+        return;
+    }
+
+    resolved = st->theme_mode;
+    if (resolved == THEME_MODE_SYSTEM) {
+        resolved = detect_system_theme();
+    }
+
+    st->theme_resolved = resolved;
+
+    if (resolved == THEME_MODE_DARK) {
+        st->theme.bg_top = (SDL_Color){22, 26, 31, 255};
+        st->theme.bg_bottom = (SDL_Color){12, 16, 20, 255};
+        st->theme.blob_a = (SDL_Color){41, 75, 88, 50};
+        st->theme.blob_b = (SDL_Color){74, 62, 45, 44};
+        st->theme.panel = (SDL_Color){25, 31, 37, 224};
+        st->theme.panel_border = (SDL_Color){67, 81, 92, 255};
+        st->theme.card = (SDL_Color){30, 37, 44, 228};
+        st->theme.card_active = (SDL_Color){56, 78, 89, 230};
+        st->theme.card_border = (SDL_Color){79, 103, 117, 255};
+        st->theme.ink = (SDL_Color){230, 236, 241, 255};
+        st->theme.soft = (SDL_Color){170, 182, 192, 255};
+        st->theme.accent = (SDL_Color){109, 192, 209, 255};
+        st->theme.status_bg = (SDL_Color){16, 21, 26, 240};
+        st->theme.status_fg = (SDL_Color){218, 226, 232, 255};
+        st->theme.overlay = (SDL_Color){4, 7, 11, 156};
+        st->theme.prompt_panel = (SDL_Color){23, 29, 35, 250};
+        st->theme.prompt_border = (SDL_Color){88, 108, 122, 255};
+    } else {
+        st->theme.bg_top = (SDL_Color){242, 236, 224, 255};
+        st->theme.bg_bottom = (SDL_Color){223, 211, 193, 255};
+        st->theme.blob_a = (SDL_Color){121, 153, 172, 44};
+        st->theme.blob_b = (SDL_Color){164, 133, 101, 34};
+        st->theme.panel = (SDL_Color){250, 246, 238, 228};
+        st->theme.panel_border = (SDL_Color){157, 139, 116, 255};
+        st->theme.card = (SDL_Color){255, 252, 246, 236};
+        st->theme.card_active = (SDL_Color){214, 191, 159, 220};
+        st->theme.card_border = (SDL_Color){160, 139, 113, 255};
+        st->theme.ink = (SDL_Color){33, 28, 23, 255};
+        st->theme.soft = (SDL_Color){84, 73, 59, 255};
+        st->theme.accent = (SDL_Color){29, 111, 133, 255};
+        st->theme.status_bg = (SDL_Color){34, 32, 28, 236};
+        st->theme.status_fg = (SDL_Color){245, 241, 234, 255};
+        st->theme.overlay = (SDL_Color){18, 16, 12, 120};
+        st->theme.prompt_panel = (SDL_Color){252, 248, 240, 252};
+        st->theme.prompt_border = (SDL_Color){141, 121, 95, 255};
+    }
+}
+
+static int min_int(int a, int b) {
+    return a < b ? a : b;
+}
+
+static void rect_fill(SDL_Renderer *r, Rect rc, SDL_Color c) {
+    SDL_Rect sr;
+
+    if (rc.w <= 0 || rc.h <= 0) {
+        return;
+    }
+
+    sr.x = rc.x;
+    sr.y = rc.y;
+    sr.w = rc.w;
+    sr.h = rc.h;
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-    SDL_RenderDrawRect(r, &s);
+    SDL_RenderFillRect(r, &sr);
+}
+
+static void rounded_fill(SDL_Renderer *r, Rect rc, int radius, SDL_Color c) {
+    int x;
+    int y;
+    int rr;
+    Rect center;
+    Rect left;
+    Rect right;
+
+    if (rc.w <= 0 || rc.h <= 0) {
+        return;
+    }
+
+    rr = radius;
+    if (rr < 0) {
+        rr = 0;
+    }
+    rr = min_int(rr, min_int(rc.w / 2, rc.h / 2));
+
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+
+    if (rr == 0) {
+        rect_fill(r, rc, c);
+        return;
+    }
+
+    center.x = rc.x + rr;
+    center.y = rc.y;
+    center.w = rc.w - rr * 2;
+    center.h = rc.h;
+    rect_fill(r, center, c);
+
+    left.x = rc.x;
+    left.y = rc.y + rr;
+    left.w = rr;
+    left.h = rc.h - rr * 2;
+    rect_fill(r, left, c);
+
+    right.x = rc.x + rc.w - rr;
+    right.y = rc.y + rr;
+    right.w = rr;
+    right.h = rc.h - rr * 2;
+    rect_fill(r, right, c);
+
+    for (y = 0; y < rr; ++y) {
+        for (x = 0; x < rr; ++x) {
+            int ox = rr - 1 - x;
+            int oy = rr - 1 - y;
+            if (ox * ox + oy * oy <= rr * rr) {
+                SDL_RenderDrawPoint(r, rc.x + x, rc.y + y);
+                SDL_RenderDrawPoint(r, rc.x + rc.w - 1 - x, rc.y + y);
+                SDL_RenderDrawPoint(r, rc.x + x, rc.y + rc.h - 1 - y);
+                SDL_RenderDrawPoint(r, rc.x + rc.w - 1 - x, rc.y + rc.h - 1 - y);
+            }
+        }
+    }
+}
+
+static void rounded_box(SDL_Renderer *r,
+                        Rect rc,
+                        int radius,
+                        SDL_Color fill,
+                        SDL_Color border,
+                        int border_size) {
+    if (border_size <= 0) {
+        rounded_fill(r, rc, radius, fill);
+        return;
+    }
+
+    rounded_fill(r, rc, radius, border);
+
+    rc.x += border_size;
+    rc.y += border_size;
+    rc.w -= border_size * 2;
+    rc.h -= border_size * 2;
+    rounded_fill(r, rc, radius - border_size, fill);
 }
 
 static void draw_text(SDL_Renderer *r,
@@ -164,7 +630,6 @@ static void draw_text_wrapped(SDL_Renderer *r,
     if (dst.h > box.h) {
         dst.h = box.h;
     }
-
     SDL_RenderCopy(r, texture, NULL, &dst);
 
     SDL_DestroyTexture(texture);
@@ -201,8 +666,7 @@ static void set_status(GuiState *st, const char *msg) {
         return;
     }
 
-    strncpy(st->status, msg, sizeof(st->status) - 1);
-    st->status[sizeof(st->status) - 1] = '\0';
+    copy_safe(st->status, sizeof(st->status), msg);
     st->status_until = SDL_GetTicks() + 5000;
 }
 
@@ -213,6 +677,43 @@ static void clear_status_if_expired(GuiState *st) {
 
     if (st->status[0] != '\0' && SDL_GetTicks() > st->status_until) {
         st->status[0] = '\0';
+    }
+}
+
+static void draw_gradient_bg(GuiState *st) {
+    int y;
+
+    for (y = 0; y < st->win_h; ++y) {
+        Uint8 r = (Uint8)(st->theme.bg_top.r +
+                          (st->theme.bg_bottom.r - st->theme.bg_top.r) * y /
+                              (st->win_h == 0 ? 1 : st->win_h));
+        Uint8 g = (Uint8)(st->theme.bg_top.g +
+                          (st->theme.bg_bottom.g - st->theme.bg_top.g) * y /
+                              (st->win_h == 0 ? 1 : st->win_h));
+        Uint8 b = (Uint8)(st->theme.bg_top.b +
+                          (st->theme.bg_bottom.b - st->theme.bg_top.b) * y /
+                              (st->win_h == 0 ? 1 : st->win_h));
+        SDL_SetRenderDrawColor(st->renderer, r, g, b, 255);
+        SDL_RenderDrawLine(st->renderer, 0, y, st->win_w, y);
+    }
+
+    SDL_SetRenderDrawBlendMode(st->renderer, SDL_BLENDMODE_BLEND);
+    rounded_fill(st->renderer,
+                 (Rect){st->win_w - 330, -150, 470, 470},
+                 180,
+                 st->theme.blob_a);
+    rounded_fill(st->renderer,
+                 (Rect){-140, st->win_h - 280, 520, 360},
+                 170,
+                 st->theme.blob_b);
+}
+
+static void render_status_bar(GuiState *st) {
+    Rect bar = {12, st->win_h - 36, st->win_w - 24, 24};
+
+    rounded_box(st->renderer, bar, 12, st->theme.status_bg, st->theme.panel_border, 1);
+    if (st->status[0] != '\0') {
+        draw_text(st->renderer, st->font_small, st->theme.status_fg, bar.x + 10, bar.y + 3, st->status);
     }
 }
 
@@ -258,16 +759,245 @@ static int reader_ensure_cache(GuiState *st) {
     return 0;
 }
 
-static void open_prompt(GuiState *st, int action, const char *label) {
+static int add_book_from_path(GuiState *st, const char *path_raw) {
+    char path[PATH_MAX_LEN];
+    BookRecord *book = NULL;
+    size_t chapter_count = 0;
+    int already_exists = 0;
+
+    if (st == NULL || path_raw == NULL) {
+        return -1;
+    }
+
+    copy_safe(path, sizeof(path), path_raw);
+    trim_spaces(path);
+    unquote_if_wrapped(path);
+
+    if (path[0] == '\0') {
+        set_status(st, "Path cannot be empty");
+        return -1;
+    }
+
+    if (library_add_epub_path(st->lib, path, &book, &chapter_count, &already_exists) != 0) {
+        set_status(st, "Could not add EPUB path");
+        return -1;
+    }
+
+    if (book != NULL) {
+        st->selected = (int)(book - st->lib->books);
+    }
+
+    if (already_exists) {
+        set_status(st, "Book already exists in library");
+    } else {
+        char msg[256];
+        snprintf(msg, sizeof(msg), "Added book (%zu chapters)", chapter_count);
+        set_status(st, msg);
+    }
+
+    return 0;
+}
+
+static int picker_entry_cmp(const void *a, const void *b) {
+    const PickerEntry *ea = (const PickerEntry *)a;
+    const PickerEntry *eb = (const PickerEntry *)b;
+    int ncmp;
+
+    if (ea->is_dir != eb->is_dir) {
+        return eb->is_dir - ea->is_dir;
+    }
+
+    ncmp = CASECMP(ea->name, eb->name);
+    if (ncmp != 0) {
+        return ncmp;
+    }
+
+    return strcmp(ea->name, eb->name);
+}
+
+static int load_picker_entries(GuiState *st, const char *dir) {
+    size_t count = 0;
+
+    if (st == NULL || dir == NULL || dir[0] == '\0') {
+        return -1;
+    }
+
+    copy_safe(st->picker_dir, sizeof(st->picker_dir), dir);
+    st->picker_count = 0;
+    st->picker_selected = 0;
+    st->picker_scroll = 0;
+
+    if (!is_root_dir(dir) && count < PICKER_MAX_ENTRIES) {
+        char parent[PATH_MAX_LEN];
+        parent_dir_of(dir, parent, sizeof(parent));
+        copy_safe(st->picker_entries[count].name, sizeof(st->picker_entries[count].name), "..");
+        copy_safe(st->picker_entries[count].path, sizeof(st->picker_entries[count].path), parent);
+        st->picker_entries[count].is_dir = 1;
+        count++;
+    }
+
+#if defined(_WIN32)
+    {
+        WIN32_FIND_DATAA fd;
+        HANDLE h;
+        char query[PATH_MAX_LEN];
+
+        if (dir[strlen(dir) - 1] == '\\' || dir[strlen(dir) - 1] == '/') {
+            snprintf(query, sizeof(query), "%s*", dir);
+        } else {
+            snprintf(query, sizeof(query), "%s\\*", dir);
+        }
+
+        h = FindFirstFileA(query, &fd);
+        if (h == INVALID_HANDLE_VALUE) {
+            return -1;
+        }
+
+        do {
+            if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) {
+                continue;
+            }
+
+            if (count >= PICKER_MAX_ENTRIES) {
+                break;
+            }
+
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                join_path(dir, fd.cFileName, st->picker_entries[count].path, sizeof(st->picker_entries[count].path));
+                copy_safe(st->picker_entries[count].name,
+                          sizeof(st->picker_entries[count].name),
+                          fd.cFileName);
+                st->picker_entries[count].is_dir = 1;
+                count++;
+            } else if (has_epub_ext(fd.cFileName)) {
+                join_path(dir, fd.cFileName, st->picker_entries[count].path, sizeof(st->picker_entries[count].path));
+                copy_safe(st->picker_entries[count].name,
+                          sizeof(st->picker_entries[count].name),
+                          fd.cFileName);
+                st->picker_entries[count].is_dir = 0;
+                count++;
+            }
+        } while (FindNextFileA(h, &fd));
+
+        FindClose(h);
+    }
+#else
+    {
+        DIR *dp;
+        struct dirent *de;
+
+        dp = opendir(dir);
+        if (dp == NULL) {
+            return -1;
+        }
+
+        while ((de = readdir(dp)) != NULL) {
+            struct stat stbuf;
+            char full_path[PATH_MAX_LEN];
+
+            if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+                continue;
+            }
+
+            if (count >= PICKER_MAX_ENTRIES) {
+                break;
+            }
+
+            join_path(dir, de->d_name, full_path, sizeof(full_path));
+            if (stat(full_path, &stbuf) != 0) {
+                continue;
+            }
+
+            if (S_ISDIR(stbuf.st_mode)) {
+                copy_safe(st->picker_entries[count].name,
+                          sizeof(st->picker_entries[count].name),
+                          de->d_name);
+                copy_safe(st->picker_entries[count].path,
+                          sizeof(st->picker_entries[count].path),
+                          full_path);
+                st->picker_entries[count].is_dir = 1;
+                count++;
+            } else if (S_ISREG(stbuf.st_mode) && has_epub_ext(de->d_name)) {
+                copy_safe(st->picker_entries[count].name,
+                          sizeof(st->picker_entries[count].name),
+                          de->d_name);
+                copy_safe(st->picker_entries[count].path,
+                          sizeof(st->picker_entries[count].path),
+                          full_path);
+                st->picker_entries[count].is_dir = 0;
+                count++;
+            }
+        }
+
+        closedir(dp);
+    }
+#endif
+
+    if (count > 1) {
+        if (strcmp(st->picker_entries[0].name, "..") == 0) {
+            qsort(st->picker_entries + 1,
+                  count - 1,
+                  sizeof(st->picker_entries[0]),
+                  picker_entry_cmp);
+        } else {
+            qsort(st->picker_entries, count, sizeof(st->picker_entries[0]), picker_entry_cmp);
+        }
+    }
+
+    st->picker_count = count;
+    return 0;
+}
+
+static void open_file_picker(GuiState *st) {
+    const char *home;
+    char cwd[PATH_MAX_LEN];
+
+    if (st == NULL) {
+        return;
+    }
+
+    if (st->picker_dir[0] != '\0' && load_picker_entries(st, st->picker_dir) == 0) {
+        st->screen = GUI_FILE_PICKER;
+        return;
+    }
+
+#if defined(_WIN32)
+    home = getenv("USERPROFILE");
+#else
+    home = getenv("HOME");
+#endif
+    if (home != NULL && home[0] != '\0' && load_picker_entries(st, home) == 0) {
+        st->screen = GUI_FILE_PICKER;
+        return;
+    }
+
+    if (getcwd(cwd, sizeof(cwd)) != NULL && load_picker_entries(st, cwd) == 0) {
+        st->screen = GUI_FILE_PICKER;
+        return;
+    }
+
+#if defined(_WIN32)
+    if (load_picker_entries(st, "C:\\") == 0) {
+        st->screen = GUI_FILE_PICKER;
+        return;
+    }
+#else
+    if (load_picker_entries(st, "/") == 0) {
+        st->screen = GUI_FILE_PICKER;
+        return;
+    }
+#endif
+
+    set_status(st, "Could not open file picker directory");
+}
+
+static void open_prompt(GuiState *st, GuiPromptAction action, const char *label) {
     st->prompt_action = action;
     st->prompt_return_screen = st->screen;
     st->screen = GUI_PROMPT;
-
-    strncpy(st->prompt_label, label, sizeof(st->prompt_label) - 1);
-    st->prompt_label[sizeof(st->prompt_label) - 1] = '\0';
+    copy_safe(st->prompt_label, sizeof(st->prompt_label), label);
     st->prompt_buffer[0] = '\0';
     st->prompt_len = 0;
-
     SDL_StartTextInput();
 }
 
@@ -281,32 +1011,7 @@ static void close_prompt(GuiState *st) {
 
 static int execute_prompt_action(GuiState *st) {
     if (st->prompt_action == GUI_PROMPT_ADD_BOOK) {
-        BookRecord *book = NULL;
-        size_t chapter_count = 0;
-        int already_exists = 0;
-
-        if (library_add_epub_path(st->lib,
-                                  st->prompt_buffer,
-                                  &book,
-                                  &chapter_count,
-                                  &already_exists) != 0) {
-            set_status(st, "Could not add EPUB path");
-            return -1;
-        }
-
-        if (book != NULL) {
-            st->selected = (int)(book - st->lib->books);
-        }
-
-        if (already_exists) {
-            set_status(st, "Book already exists in library");
-        } else {
-            char msg[256];
-            snprintf(msg, sizeof(msg), "Added book (%zu chapters)", chapter_count);
-            set_status(st, msg);
-        }
-
-        return 0;
+        return add_book_from_path(st, st->prompt_buffer);
     }
 
     if (st->prompt_action == GUI_PROMPT_BOOKMARK) {
@@ -342,62 +1047,74 @@ static int execute_prompt_action(GuiState *st) {
     return -1;
 }
 
-static void draw_gradient_bg(GuiState *st) {
-    int y;
-    SDL_Color top = {236, 230, 220, 255};
-    SDL_Color bottom = {212, 200, 184, 255};
+static int handle_theme_hotkeys(GuiState *st, SDL_Keycode key) {
+    ThemeMode prev_mode;
+    ThemeMode prev_resolved;
 
-    for (y = 0; y < st->win_h; ++y) {
-        Uint8 r = (Uint8)(top.r + (bottom.r - top.r) * y / (st->win_h == 0 ? 1 : st->win_h));
-        Uint8 g = (Uint8)(top.g + (bottom.g - top.g) * y / (st->win_h == 0 ? 1 : st->win_h));
-        Uint8 b = (Uint8)(top.b + (bottom.b - top.b) * y / (st->win_h == 0 ? 1 : st->win_h));
-        SDL_SetRenderDrawColor(st->renderer, r, g, b, 255);
-        SDL_RenderDrawLine(st->renderer, 0, y, st->win_w, y);
+    if (st == NULL) {
+        return 0;
     }
 
-    SDL_SetRenderDrawBlendMode(st->renderer, SDL_BLENDMODE_BLEND);
-    rect_fill(st->renderer, (Rect){st->win_w - 300, -120, 420, 420}, (SDL_Color){146, 123, 95, 24});
-    rect_fill(st->renderer, (Rect){-100, st->win_h - 220, 450, 320}, (SDL_Color){120, 90, 64, 18});
-}
+    prev_mode = st->theme_mode;
+    prev_resolved = st->theme_resolved;
 
-static void render_status_bar(GuiState *st) {
-    SDL_Color bg = {36, 35, 33, 255};
-    SDL_Color fg = {240, 238, 235, 255};
-    Rect bar = {0, st->win_h - 30, st->win_w, 30};
-
-    rect_fill(st->renderer, bar, bg);
-
-    if (st->status[0] != '\0') {
-        draw_text(st->renderer, st->font_small, fg, 12, st->win_h - 22, st->status);
+    if (key == SDLK_1) {
+        st->theme_mode = THEME_MODE_LIGHT;
+    } else if (key == SDLK_2) {
+        st->theme_mode = THEME_MODE_DARK;
+    } else if (key == SDLK_3) {
+        st->theme_mode = THEME_MODE_SYSTEM;
+    } else {
+        return 0;
     }
+
+    apply_theme_palette(st);
+
+    if (st->theme_mode == THEME_MODE_SYSTEM) {
+        set_status(st, st->theme_resolved == THEME_MODE_DARK ? "Theme: system (dark)" : "Theme: system (light)");
+    } else if (st->theme_mode == THEME_MODE_DARK) {
+        set_status(st, "Theme: dark");
+    } else {
+        set_status(st, "Theme: light");
+    }
+
+    if (prev_mode != st->theme_mode || prev_resolved != st->theme_resolved) {
+        return 1;
+    }
+    return 1;
 }
 
 static void render_library(GuiState *st) {
-    SDL_Color ink = {34, 30, 26, 255};
-    SDL_Color soft = {80, 72, 62, 255};
-    SDL_Color panel = {248, 244, 236, 230};
-    SDL_Color panel_border = {150, 134, 112, 255};
     int i;
     int top_y;
     int row_h;
     int visible_rows;
     int start;
+    Rect panel;
 
     draw_gradient_bg(st);
 
-    draw_text(st->renderer, st->font_title, ink, 20, 18, "ByteWheel Library");
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "ByteWheel Library");
     draw_text(st->renderer,
               st->font_small,
-              soft,
-              22,
+              st->theme.soft,
+              26,
               58,
-              "Up/Down select | Enter open | A add | M marks info | Q quit | Drag-drop EPUB onto window");
+              "Arrows select | Enter open | A file picker | / manual path | 1 light 2 dark 3 system | Q quit");
 
-    rect_fill(st->renderer, (Rect){18, 92, st->win_w - 36, st->win_h - 140}, panel);
-    rect_outline(st->renderer, (Rect){18, 92, st->win_w - 36, st->win_h - 140}, panel_border);
+    panel.x = 18;
+    panel.y = 92;
+    panel.w = st->win_w - 36;
+    panel.h = st->win_h - 140;
+    rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
 
     if (st->lib->count == 0) {
-        draw_text(st->renderer, st->font_main, ink, 40, 130, "Library is empty. Press A to add an EPUB.");
+        draw_text(st->renderer,
+                  st->font_main,
+                  st->theme.ink,
+                  40,
+                  132,
+                  "Library is empty. Press A to open the file picker.");
         render_status_bar(st);
         return;
     }
@@ -410,8 +1127,8 @@ static void render_library(GuiState *st) {
     }
 
     top_y = 112;
-    row_h = 56;
-    visible_rows = (st->win_h - 180) / row_h;
+    row_h = 60;
+    visible_rows = (st->win_h - 190) / row_h;
     if (visible_rows < 1) {
         visible_rows = 1;
     }
@@ -430,69 +1147,64 @@ static void render_library(GuiState *st) {
     for (i = 0; i < visible_rows && (size_t)(start + i) < st->lib->count; ++i) {
         int idx = start + i;
         int y = top_y + i * row_h;
+        Rect row = {34, y, st->win_w - 430, row_h - 10};
         BookRecord *book = &st->lib->books[idx];
         char title[96];
         char meta[128];
-        Rect row = {36, y, st->win_w - 72, row_h - 8};
 
         copy_limited(title, sizeof(title), book->title, 60);
-        snprintf(meta,
-                 sizeof(meta),
-                 "%s  |  bookmarks: %zu",
-                 book->author,
-                 book->bookmark_count);
+        snprintf(meta, sizeof(meta), "%s  |  bookmarks: %zu", book->author, book->bookmark_count);
 
         if (idx == st->selected) {
-            rect_fill(st->renderer, row, (SDL_Color){190, 168, 140, 170});
-            rect_outline(st->renderer, row, (SDL_Color){126, 100, 72, 255});
+            rounded_box(st->renderer, row, 14, st->theme.card_active, st->theme.card_border, 1);
+        } else {
+            rounded_box(st->renderer, row, 14, st->theme.card, st->theme.panel_border, 1);
         }
 
-        draw_text(st->renderer, st->font_main, ink, row.x + 10, row.y + 8, title);
-        draw_text(st->renderer, st->font_small, soft, row.x + 10, row.y + 32, meta);
+        draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 9, title);
+        draw_text(st->renderer, st->font_small, st->theme.soft, row.x + 12, row.y + 33, meta);
     }
 
     {
         BookRecord *selected = &st->lib->books[st->selected];
         char info[256];
-        Rect info_box = {st->win_w - 390, 110, 340, 150};
+        Rect info_box = {st->win_w - 374, 110, 338, 176};
 
-        rect_fill(st->renderer, info_box, (SDL_Color){255, 251, 243, 235});
-        rect_outline(st->renderer, info_box, panel_border);
+        rounded_box(st->renderer, info_box, 16, st->theme.card, st->theme.card_border, 1);
 
-        draw_text(st->renderer, st->font_main, ink, info_box.x + 12, info_box.y + 12, "Selected Book");
+        draw_text(st->renderer, st->font_main, st->theme.ink, info_box.x + 14, info_box.y + 12, "Selected Book");
         copy_limited(info, sizeof(info), selected->title, 44);
-        draw_text(st->renderer, st->font_small, ink, info_box.x + 12, info_box.y + 44, info);
+        draw_text(st->renderer, st->font_small, st->theme.ink, info_box.x + 14, info_box.y + 46, info);
         copy_limited(info, sizeof(info), selected->author, 44);
-        draw_text(st->renderer, st->font_small, soft, info_box.x + 12, info_box.y + 66, info);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 68, info);
         copy_limited(info, sizeof(info), selected->id, 44);
-        draw_text(st->renderer, st->font_small, soft, info_box.x + 12, info_box.y + 88, info);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 90, info);
         copy_limited(info, sizeof(info), selected->last_cfi, 44);
-        draw_text(st->renderer, st->font_small, soft, info_box.x + 12, info_box.y + 110, info);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 112, info);
     }
 
     render_status_bar(st);
 }
 
 static void render_reader(GuiState *st) {
-    SDL_Color ink = {34, 30, 26, 255};
-    SDL_Color soft = {80, 72, 62, 255};
     char line[256];
     size_t page_idx;
     size_t start;
     size_t end;
     char *slice;
     size_t slice_len;
+    Rect page;
 
     draw_gradient_bg(st);
 
     if (!st->has_runtime) {
-        draw_text(st->renderer, st->font_main, ink, 30, 30, "No active book.");
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "No active book.");
         render_status_bar(st);
         return;
     }
 
     if (reader_ensure_cache(st) != 0) {
-        draw_text(st->renderer, st->font_main, ink, 30, 30, "Failed to load chapter.");
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to load chapter.");
         render_status_bar(st);
         return;
     }
@@ -513,7 +1225,7 @@ static void render_reader(GuiState *st) {
         end = st->chapter_text_len;
     }
 
-    draw_text(st->renderer, st->font_title, ink, 20, 18, st->runtime.book->title);
+    draw_text(st->renderer, st->font_title, st->theme.ink, 22, 18, st->runtime.book->title);
     snprintf(line,
              sizeof(line),
              "Chapter %zu/%zu | Page %zu/%zu",
@@ -521,20 +1233,19 @@ static void render_reader(GuiState *st) {
              st->runtime.epub.chapter_count,
              page_idx + 1,
              st->chapter_page_count);
-    draw_text(st->renderer, st->font_main, soft, 22, 60, line);
+    draw_text(st->renderer, st->font_main, st->theme.soft, 24, 58, line);
     draw_text(st->renderer,
               st->font_small,
-              soft,
-              22,
+              st->theme.soft,
+              24,
               84,
-              "Left/Right page | Up/Down chapter | B bookmark | J jump | M list marks | Esc library");
+              "Left/Right page | Up/Down chapter | B bookmark | J jump | M marks | Esc library | 1/2/3 theme");
 
-    rect_fill(st->renderer,
-              (Rect){18, 112, st->win_w - 36, st->win_h - 160},
-              (SDL_Color){252, 248, 240, 245});
-    rect_outline(st->renderer,
-                 (Rect){18, 112, st->win_w - 36, st->win_h - 160},
-                 (SDL_Color){150, 134, 112, 255});
+    page.x = 18;
+    page.y = 112;
+    page.w = st->win_w - 36;
+    page.h = st->win_h - 160;
+    rounded_box(st->renderer, page, 18, st->theme.panel, st->theme.panel_border, 1);
 
     slice_len = end > start ? (end - start) : 0;
     slice = (char *)malloc(slice_len + 1);
@@ -546,8 +1257,8 @@ static void render_reader(GuiState *st) {
 
         draw_text_wrapped(st->renderer,
                           st->font_main,
-                          ink,
-                          (Rect){32, 128, st->win_w - 64, st->win_h - 206},
+                          st->theme.ink,
+                          (Rect){34, 128, st->win_w - 68, st->win_h - 206},
                           slice);
         free(slice);
     }
@@ -555,64 +1266,152 @@ static void render_reader(GuiState *st) {
     render_status_bar(st);
 }
 
+static void render_file_picker(GuiState *st) {
+    int i;
+    int row_h;
+    int visible;
+    int start;
+    Rect panel;
+    char dir_line[PATH_MAX_LEN + 16];
+
+    draw_gradient_bg(st);
+
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Add EPUB - File Picker");
+    draw_text(st->renderer,
+              st->font_small,
+              st->theme.soft,
+              26,
+              58,
+              "Up/Down select | Enter open/select | Backspace parent | / manual path | Esc cancel");
+
+    panel.x = 18;
+    panel.y = 92;
+    panel.w = st->win_w - 36;
+    panel.h = st->win_h - 140;
+    rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
+
+    snprintf(dir_line, sizeof(dir_line), "Directory: %s", st->picker_dir);
+    draw_text(st->renderer, st->font_small, st->theme.accent, 34, 106, dir_line);
+
+    if (st->picker_count == 0) {
+        draw_text(st->renderer,
+                  st->font_main,
+                  st->theme.ink,
+                  36,
+                  140,
+                  "No EPUB files in this folder. Navigate into another directory.");
+        render_status_bar(st);
+        return;
+    }
+
+    row_h = 44;
+    visible = (st->win_h - 206) / row_h;
+    if (visible < 1) {
+        visible = 1;
+    }
+
+    if (st->picker_selected < st->picker_scroll) {
+        st->picker_scroll = st->picker_selected;
+    }
+    if (st->picker_selected >= st->picker_scroll + visible) {
+        st->picker_scroll = st->picker_selected - visible + 1;
+    }
+    if (st->picker_scroll < 0) {
+        st->picker_scroll = 0;
+    }
+
+    start = st->picker_scroll;
+    for (i = 0; i < visible && (size_t)(start + i) < st->picker_count; ++i) {
+        int idx = start + i;
+        int y = 132 + i * row_h;
+        Rect row = {32, y, st->win_w - 64, row_h - 6};
+        const PickerEntry *e = &st->picker_entries[idx];
+        char name[PATH_MAX_LEN + 16];
+
+        if (idx == st->picker_selected) {
+            rounded_box(st->renderer, row, 12, st->theme.card_active, st->theme.card_border, 1);
+        } else {
+            rounded_box(st->renderer, row, 12, st->theme.card, st->theme.panel_border, 1);
+        }
+
+        snprintf(name, sizeof(name), "%s %s", e->is_dir ? "[DIR]" : "[EPUB]", e->name);
+        draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 10, name);
+    }
+
+    render_status_bar(st);
+}
+
 static void render_prompt_overlay(GuiState *st) {
-    SDL_Color ink = {18, 16, 14, 255};
-    Rect panel = {st->win_w / 2 - 260, st->win_h / 2 - 92, 520, 184};
+    Rect panel = {st->win_w / 2 - 280, st->win_h / 2 - 98, 560, 196};
     char line[PATH_MAX_LEN + 8];
 
     if (st->prompt_return_screen == GUI_READER) {
         render_reader(st);
+    } else if (st->prompt_return_screen == GUI_FILE_PICKER) {
+        render_file_picker(st);
     } else {
         render_library(st);
     }
 
     SDL_SetRenderDrawBlendMode(st->renderer, SDL_BLENDMODE_BLEND);
-    rect_fill(st->renderer, (Rect){0, 0, st->win_w, st->win_h}, (SDL_Color){20, 18, 16, 120});
+    rect_fill(st->renderer, (Rect){0, 0, st->win_w, st->win_h}, st->theme.overlay);
 
-    rect_fill(st->renderer, panel, (SDL_Color){252, 246, 236, 252});
-    rect_outline(st->renderer, panel, (SDL_Color){140, 118, 92, 255});
+    rounded_box(st->renderer,
+                panel,
+                18,
+                st->theme.prompt_panel,
+                st->theme.prompt_border,
+                1);
 
-    draw_text(st->renderer, st->font_main, ink, panel.x + 16, panel.y + 18, st->prompt_label);
+    draw_text(st->renderer, st->font_main, st->theme.ink, panel.x + 16, panel.y + 18, st->prompt_label);
     draw_text(st->renderer,
               st->font_small,
-              (SDL_Color){74, 62, 50, 255},
+              st->theme.soft,
               panel.x + 16,
               panel.y + 46,
               "Enter confirm | Esc cancel | Backspace delete");
 
     snprintf(line, sizeof(line), "> %s", st->prompt_buffer);
-    draw_text(st->renderer, st->font_main, ink, panel.x + 16, panel.y + 86, line);
+    draw_text(st->renderer, st->font_main, st->theme.ink, panel.x + 16, panel.y + 92, line);
+
     render_status_bar(st);
 }
 
 static void handle_drop_file(GuiState *st, const char *path) {
-    BookRecord *book = NULL;
-    size_t chapter_count = 0;
-    int already_exists = 0;
-
-    if (path == NULL) {
+    if (path == NULL || st == NULL) {
         return;
     }
 
-    if (library_add_epub_path(st->lib, path, &book, &chapter_count, &already_exists) != 0) {
-        set_status(st, "Dropped file could not be imported as EPUB");
+    add_book_from_path(st, path);
+}
+
+static void open_selected_book(GuiState *st) {
+    if (st->lib->count == 0) {
+        set_status(st, "No books to open");
         return;
     }
 
-    if (book != NULL) {
-        st->selected = (int)(book - st->lib->books);
+    if (st->selected < 0 || (size_t)st->selected >= st->lib->count) {
+        set_status(st, "Invalid selection");
+        return;
     }
 
-    if (already_exists) {
-        set_status(st, "Dropped EPUB already exists");
-    } else {
-        char msg[256];
-        snprintf(msg, sizeof(msg), "Imported EPUB (%zu chapters)", chapter_count);
-        set_status(st, msg);
+    if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+        set_status(st, "Failed to open selected book");
+        return;
     }
+
+    st->has_runtime = 1;
+    reader_clear_cache(st);
+    st->screen = GUI_READER;
+    set_status(st, "Opened book");
 }
 
 static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
     if (key == SDLK_q || key == SDLK_ESCAPE) {
         *running = 0;
         return;
@@ -633,6 +1432,11 @@ static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
     }
 
     if (key == SDLK_a) {
+        open_file_picker(st);
+        return;
+    }
+
+    if (key == SDLK_SLASH) {
         open_prompt(st, GUI_PROMPT_ADD_BOOK, "Add EPUB path:");
         return;
     }
@@ -641,8 +1445,8 @@ static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
         if (st->lib->count == 0) {
             set_status(st, "No books in library");
         } else {
-            BookRecord *book = &st->lib->books[st->selected];
             char msg[256];
+            BookRecord *book = &st->lib->books[st->selected];
             snprintf(msg, sizeof(msg), "Book has %zu bookmarks", book->bookmark_count);
             set_status(st, msg);
         }
@@ -650,26 +1454,7 @@ static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
     }
 
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_o) {
-        if (st->lib->count == 0) {
-            set_status(st, "No books to open");
-            return;
-        }
-
-        if (st->selected < 0 || (size_t)st->selected >= st->lib->count) {
-            set_status(st, "Invalid selection");
-            return;
-        }
-
-        if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
-            set_status(st, "Failed to open selected book");
-            return;
-        }
-
-        st->has_runtime = 1;
-        reader_clear_cache(st);
-        st->screen = GUI_READER;
-        set_status(st, "Opened book");
-        return;
+        open_selected_book(st);
     }
 }
 
@@ -689,18 +1474,21 @@ static void show_reader_bookmark_names(GuiState *st) {
 
     pos += (size_t)snprintf(msg + pos, sizeof(msg) - pos, "Bookmarks: ");
     for (i = 0; i < st->runtime.book->bookmark_count && i < 4 && pos + 4 < sizeof(msg); ++i) {
-        const char *name = st->runtime.book->bookmarks[i].name;
         pos += (size_t)snprintf(msg + pos,
                                 sizeof(msg) - pos,
                                 "%s%s",
                                 (i == 0) ? "" : ", ",
-                                name);
+                                st->runtime.book->bookmarks[i].name);
     }
 
     set_status(st, msg);
 }
 
 static void handle_reader_key(GuiState *st, SDL_Keycode key) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
     if (!st->has_runtime) {
         st->screen = GUI_LIBRARY;
         return;
@@ -780,7 +1568,97 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
     if (key == SDLK_m) {
         st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
         show_reader_bookmark_names(st);
+    }
+}
+
+static void picker_select_current(GuiState *st) {
+    const PickerEntry *e;
+
+    if (st->picker_count == 0 || st->picker_selected < 0 ||
+        (size_t)st->picker_selected >= st->picker_count) {
+        set_status(st, "Nothing selected");
         return;
+    }
+
+    e = &st->picker_entries[st->picker_selected];
+    if (e->is_dir) {
+        if (load_picker_entries(st, e->path) != 0) {
+            set_status(st, "Could not open directory");
+        }
+        return;
+    }
+
+    if (add_book_from_path(st, e->path) == 0) {
+        st->screen = GUI_LIBRARY;
+    }
+}
+
+static void handle_file_picker_key(GuiState *st, SDL_Keycode key) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
+    if (key == SDLK_ESCAPE) {
+        st->screen = GUI_LIBRARY;
+        return;
+    }
+
+    if (key == SDLK_BACKSPACE) {
+        char parent[PATH_MAX_LEN];
+        parent_dir_of(st->picker_dir, parent, sizeof(parent));
+        if (load_picker_entries(st, parent) != 0) {
+            set_status(st, "Could not open parent directory");
+        }
+        return;
+    }
+
+    if (key == SDLK_UP) {
+        if (st->picker_selected > 0) {
+            st->picker_selected--;
+        }
+        return;
+    }
+
+    if (key == SDLK_DOWN) {
+        if ((size_t)(st->picker_selected + 1) < st->picker_count) {
+            st->picker_selected++;
+        }
+        return;
+    }
+
+    if (key == SDLK_PAGEUP) {
+        st->picker_selected -= 12;
+        if (st->picker_selected < 0) {
+            st->picker_selected = 0;
+        }
+        return;
+    }
+
+    if (key == SDLK_PAGEDOWN) {
+        st->picker_selected += 12;
+        if ((size_t)st->picker_selected >= st->picker_count) {
+            st->picker_selected = (int)st->picker_count - 1;
+        }
+        if (st->picker_selected < 0) {
+            st->picker_selected = 0;
+        }
+        return;
+    }
+
+    if (key == SDLK_SLASH) {
+        open_prompt(st, GUI_PROMPT_ADD_BOOK, "Add EPUB path:");
+        return;
+    }
+
+    if (key == SDLK_r) {
+        if (load_picker_entries(st, st->picker_dir) != 0) {
+            set_status(st, "Could not refresh directory");
+        }
+        return;
+    }
+
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_a) {
+        picker_select_current(st);
     }
 }
 
@@ -827,10 +1705,12 @@ static int load_fonts(GuiState *st, const char *override_path) {
     return 0;
 }
 
-int ui_sdl_run(Library *lib, const char *font_override) {
+int ui_sdl_run(Library *lib, const char *font_override, const char *theme_override) {
     GuiState st;
     int running = 1;
     SDL_Event e;
+    const char *home;
+    char cwd[PATH_MAX_LEN];
 
     if (lib == NULL) {
         return -1;
@@ -843,6 +1723,7 @@ int ui_sdl_run(Library *lib, const char *font_override) {
     st.list_scroll = 0;
     st.win_w = 1200;
     st.win_h = 760;
+    st.theme_mode = parse_theme_mode(theme_override);
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL init failed: %s\n", SDL_GetError());
@@ -892,8 +1773,27 @@ int ui_sdl_run(Library *lib, const char *font_override) {
         return -1;
     }
 
+    apply_theme_palette(&st);
+
+#if defined(_WIN32)
+    home = getenv("USERPROFILE");
+#else
+    home = getenv("HOME");
+#endif
+    if (home != NULL && home[0] != '\0') {
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), home);
+    } else if (getcwd(cwd, sizeof(cwd)) != NULL) {
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), cwd);
+    } else {
+#if defined(_WIN32)
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), "C:\\");
+#else
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), "/");
+#endif
+    }
+
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    set_status(&st, "Ready. Press A to add an EPUB or drag/drop one.");
+    set_status(&st, "Ready. Press A to open file picker or drag/drop an EPUB.");
 
     while (running) {
         while (SDL_PollEvent(&e)) {
@@ -948,6 +1848,8 @@ int ui_sdl_run(Library *lib, const char *font_override) {
                     handle_library_key(&st, e.key.keysym.sym, &running);
                 } else if (st.screen == GUI_READER) {
                     handle_reader_key(&st, e.key.keysym.sym);
+                } else if (st.screen == GUI_FILE_PICKER) {
+                    handle_file_picker_key(&st, e.key.keysym.sym);
                 }
             }
         }
@@ -961,6 +1863,8 @@ int ui_sdl_run(Library *lib, const char *font_override) {
             render_library(&st);
         } else if (st.screen == GUI_READER) {
             render_reader(&st);
+        } else if (st.screen == GUI_FILE_PICKER) {
+            render_file_picker(&st);
         } else {
             render_prompt_overlay(&st);
         }

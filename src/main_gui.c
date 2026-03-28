@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
     Library *library;
     char db_path[PATH_MAX_LEN] = "bytewheel_library.db";
     const char *font_path = NULL;
+    const char *theme_override = NULL;
     int i;
 
     library = (Library *)malloc(sizeof(*library));
@@ -41,6 +42,11 @@ int main(int argc, char **argv) {
             font_path = argv[++i];
             continue;
         }
+
+        if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
+            theme_override = argv[++i];
+            continue;
+        }
     }
 
     if (library_init(library, db_path) != 0) {
@@ -56,7 +62,7 @@ int main(int argc, char **argv) {
     }
 
     {
-        int rc = ui_sdl_run(library, font_path);
+        int rc = ui_sdl_run(library, font_path, theme_override);
         free(library);
         return rc;
     }

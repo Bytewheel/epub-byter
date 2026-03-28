@@ -5,15 +5,33 @@
 #include "reader_runtime.h"
 
 #include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+#define PICKER_MAX_ENTRIES 2048
+
+typedef struct {
+    char name[PATH_MAX_LEN];
+    char path[PATH_MAX_LEN];
+    int is_dir;
+} PickerEntry;
 
 typedef enum {
     SCREEN_LIBRARY = 0,
     SCREEN_READER = 1,
-    SCREEN_PROMPT = 2
+    SCREEN_PROMPT = 2,
+    SCREEN_FILE_PICKER = 3
 } ScreenMode;
 
 typedef struct {
@@ -28,6 +46,12 @@ typedef struct {
     char prompt_buffer[PATH_MAX_LEN];
     size_t prompt_len;
     int prompt_action;
+
+    char picker_dir[PATH_MAX_LEN];
+    PickerEntry picker_entries[PICKER_MAX_ENTRIES];
+    size_t picker_count;
+    int picker_selected;
+    int picker_scroll;
 } NcursesState;
 
 enum {
@@ -44,6 +68,246 @@ static void set_status(NcursesState *st, const char *msg) {
     strncpy(st->status, msg, sizeof(st->status) - 1);
     st->status[sizeof(st->status) - 1] = '\0';
     st->status_timeout = 40;
+}
+
+static void copy_safe(char *dst, size_t dst_size, const char *src) {
+    if (dst == NULL || dst_size == 0) {
+        return;
+    }
+
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+
+    strncpy(dst, src, dst_size - 1);
+    dst[dst_size - 1] = '\0';
+}
+
+static void trim_spaces(char *s) {
+    size_t start;
+    size_t end;
+    size_t len;
+
+    if (s == NULL || s[0] == '\0') {
+        return;
+    }
+
+    len = strlen(s);
+    start = 0;
+    while (start < len && isspace((unsigned char)s[start])) {
+        start++;
+    }
+
+    end = len;
+    while (end > start && isspace((unsigned char)s[end - 1])) {
+        end--;
+    }
+
+    if (start > 0) {
+        memmove(s, s + start, end - start);
+    }
+    s[end - start] = '\0';
+}
+
+static int has_epub_ext(const char *name) {
+    const char *dot;
+
+    if (name == NULL) {
+        return 0;
+    }
+
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+
+    return strcasecmp(dot, ".epub") == 0;
+}
+
+static void join_path(const char *dir, const char *name, char *out, size_t out_size) {
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    if (dir == NULL || name == NULL) {
+        return;
+    }
+
+    if (strcmp(dir, "/") == 0) {
+        snprintf(out, out_size, "/%s", name);
+    } else {
+        snprintf(out, out_size, "%s/%s", dir, name);
+    }
+}
+
+static void parent_dir_of(const char *dir, char *out, size_t out_size) {
+    size_t len;
+
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    if (dir == NULL || dir[0] == '\0') {
+        copy_safe(out, out_size, "/");
+        return;
+    }
+
+    copy_safe(out, out_size, dir);
+    len = strlen(out);
+
+    while (len > 1 && out[len - 1] == '/') {
+        out[--len] = '\0';
+    }
+
+    while (len > 1 && out[len - 1] != '/') {
+        out[--len] = '\0';
+    }
+
+    if (len > 1) {
+        out[len - 1] = '\0';
+    }
+
+    if (out[0] == '\0') {
+        copy_safe(out, out_size, "/");
+    }
+}
+
+static int picker_entry_cmp(const void *a, const void *b) {
+    const PickerEntry *ea = (const PickerEntry *)a;
+    const PickerEntry *eb = (const PickerEntry *)b;
+    int ncmp;
+
+    if (ea->is_dir != eb->is_dir) {
+        return eb->is_dir - ea->is_dir;
+    }
+
+    ncmp = strcasecmp(ea->name, eb->name);
+    if (ncmp != 0) {
+        return ncmp;
+    }
+
+    return strcmp(ea->name, eb->name);
+}
+
+static int load_picker_entries(NcursesState *st, const char *dir) {
+    DIR *dp;
+    struct dirent *de;
+    size_t count = 0;
+    char parent[PATH_MAX_LEN];
+
+    if (st == NULL || dir == NULL || dir[0] == '\0') {
+        return -1;
+    }
+
+    dp = opendir(dir);
+    if (dp == NULL) {
+        return -1;
+    }
+
+    copy_safe(st->picker_dir, sizeof(st->picker_dir), dir);
+    st->picker_count = 0;
+    st->picker_selected = 0;
+    st->picker_scroll = 0;
+
+    if (strcmp(dir, "/") != 0 && count < PICKER_MAX_ENTRIES) {
+        parent_dir_of(dir, parent, sizeof(parent));
+        copy_safe(st->picker_entries[count].name, sizeof(st->picker_entries[count].name), "..");
+        copy_safe(st->picker_entries[count].path, sizeof(st->picker_entries[count].path), parent);
+        st->picker_entries[count].is_dir = 1;
+        count++;
+    }
+
+    while ((de = readdir(dp)) != NULL) {
+        struct stat stbuf;
+        char full_path[PATH_MAX_LEN];
+
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+            continue;
+        }
+
+        if (count >= PICKER_MAX_ENTRIES) {
+            break;
+        }
+
+        join_path(dir, de->d_name, full_path, sizeof(full_path));
+        if (stat(full_path, &stbuf) != 0) {
+            continue;
+        }
+
+        if (S_ISDIR(stbuf.st_mode)) {
+            copy_safe(st->picker_entries[count].name,
+                      sizeof(st->picker_entries[count].name),
+                      de->d_name);
+            copy_safe(st->picker_entries[count].path,
+                      sizeof(st->picker_entries[count].path),
+                      full_path);
+            st->picker_entries[count].is_dir = 1;
+            count++;
+        } else if (S_ISREG(stbuf.st_mode) && has_epub_ext(de->d_name)) {
+            copy_safe(st->picker_entries[count].name,
+                      sizeof(st->picker_entries[count].name),
+                      de->d_name);
+            copy_safe(st->picker_entries[count].path,
+                      sizeof(st->picker_entries[count].path),
+                      full_path);
+            st->picker_entries[count].is_dir = 0;
+            count++;
+        }
+    }
+
+    closedir(dp);
+
+    if (count > 1) {
+        if (strcmp(st->picker_entries[0].name, "..") == 0) {
+            qsort(st->picker_entries + 1,
+                  count - 1,
+                  sizeof(st->picker_entries[0]),
+                  picker_entry_cmp);
+        } else {
+            qsort(st->picker_entries,
+                  count,
+                  sizeof(st->picker_entries[0]),
+                  picker_entry_cmp);
+        }
+    }
+
+    st->picker_count = count;
+    return 0;
+}
+
+static void open_file_picker(NcursesState *st) {
+    const char *home;
+    char cwd[PATH_MAX_LEN];
+
+    if (st == NULL) {
+        return;
+    }
+
+    if (st->picker_dir[0] != '\0' && load_picker_entries(st, st->picker_dir) == 0) {
+        st->mode = SCREEN_FILE_PICKER;
+        return;
+    }
+
+    home = getenv("HOME");
+    if (home != NULL && home[0] != '\0' && load_picker_entries(st, home) == 0) {
+        st->mode = SCREEN_FILE_PICKER;
+        return;
+    }
+
+    if (getcwd(cwd, sizeof(cwd)) != NULL && load_picker_entries(st, cwd) == 0) {
+        st->mode = SCREEN_FILE_PICKER;
+        return;
+    }
+
+    if (load_picker_entries(st, "/") == 0) {
+        st->mode = SCREEN_FILE_PICKER;
+        return;
+    }
+
+    set_status(st, "Could not open file picker directory");
 }
 
 static void draw_status(NcursesState *st, int rows, int cols) {
@@ -75,7 +339,7 @@ static void render_library(NcursesState *st) {
     erase();
 
     mvprintw(0, 0, "ByteWheel ncurses | Library (%zu books)", st->lib->count);
-    mvprintw(1, 0, "Arrows: select  Enter: open  a: add  m: marks  q: quit");
+    mvprintw(1, 0, "Arrows: select  Enter: open  a: file picker  /: manual path  m: marks  q: quit");
 
     list_rows = rows - 4;
     if (list_rows < 1) {
@@ -224,14 +488,76 @@ static void render_prompt(NcursesState *st) {
     refresh();
 }
 
+static void render_file_picker(NcursesState *st) {
+    int rows;
+    int cols;
+    int list_rows;
+    int i;
+    int start;
+
+    getmaxyx(stdscr, rows, cols);
+    erase();
+
+    mvprintw(0, 0, "ByteWheel ncurses | File Picker");
+    mvprintw(1, 0, "Dir: %.*s", cols - 6, st->picker_dir);
+    mvprintw(2, 0, "Up/Down select  Enter open/select  a select  / manual path  Esc cancel");
+
+    list_rows = rows - 5;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    if (st->picker_count == 0) {
+        mvprintw(4, 0, "No .epub files or folders here.");
+    } else {
+        if (st->picker_selected < st->picker_scroll) {
+            st->picker_scroll = st->picker_selected;
+        }
+        if (st->picker_selected >= st->picker_scroll + list_rows) {
+            st->picker_scroll = st->picker_selected - list_rows + 1;
+        }
+        if (st->picker_scroll < 0) {
+            st->picker_scroll = 0;
+        }
+
+        start = st->picker_scroll;
+        for (i = 0; i < list_rows && (size_t)(start + i) < st->picker_count; ++i) {
+            int idx = start + i;
+            const PickerEntry *e = &st->picker_entries[idx];
+
+            if (idx == st->picker_selected) {
+                attron(A_REVERSE);
+            }
+
+            mvprintw(4 + i,
+                     0,
+                     "%3d) %-70.70s %s",
+                     idx + 1,
+                     e->name,
+                     e->is_dir ? "<dir>" : "<epub>");
+
+            if (idx == st->picker_selected) {
+                attroff(A_REVERSE);
+            }
+        }
+    }
+
+    draw_status(st, rows, cols);
+    refresh();
+}
+
 static void prompt_complete(NcursesState *st) {
     if (st->prompt_action == PROMPT_ADD_BOOK) {
         BookRecord *book = NULL;
         size_t chapter_count = 0;
         int already_exists = 0;
+        char path_buf[PATH_MAX_LEN];
+
+        copy_safe(path_buf, sizeof(path_buf), st->prompt_buffer);
+        trim_spaces(path_buf);
 
         if (library_add_epub_path(st->lib,
-                                  st->prompt_buffer,
+                                  path_buf,
                                   &book,
                                   &chapter_count,
                                   &already_exists) != 0) {
@@ -304,6 +630,11 @@ static void handle_library_input(NcursesState *st, int ch, int *running) {
     }
 
     if (ch == 'a' || ch == 'A') {
+        open_file_picker(st);
+        return;
+    }
+
+    if (ch == '/') {
         open_prompt(st, PROMPT_ADD_BOOK, "Add EPUB path:");
         return;
     }
@@ -458,9 +789,90 @@ static void handle_prompt_input(NcursesState *st, int ch) {
     }
 }
 
+static void picker_select_entry(NcursesState *st, int idx) {
+    const PickerEntry *e;
+
+    if (st == NULL || idx < 0 || (size_t)idx >= st->picker_count) {
+        return;
+    }
+
+    e = &st->picker_entries[idx];
+    if (e->is_dir) {
+        if (load_picker_entries(st, e->path) != 0) {
+            set_status(st, "Failed to open directory");
+        }
+        return;
+    }
+
+    {
+        BookRecord *book = NULL;
+        size_t chapter_count = 0;
+        int already_exists = 0;
+
+        if (library_add_epub_path(st->lib,
+                                  e->path,
+                                  &book,
+                                  &chapter_count,
+                                  &already_exists) != 0) {
+            set_status(st, "Failed to add EPUB");
+            return;
+        }
+
+        if (already_exists) {
+            set_status(st, "Book already exists in library");
+        } else {
+            set_status(st, "Book added to library");
+        }
+
+        if (book != NULL) {
+            st->selected = (int)(book - st->lib->books);
+        }
+
+        st->mode = SCREEN_LIBRARY;
+        (void)chapter_count;
+    }
+}
+
+static void handle_file_picker_input(NcursesState *st, int ch) {
+    if (ch == 27) {
+        st->mode = SCREEN_LIBRARY;
+        return;
+    }
+
+    if (ch == KEY_UP) {
+        if (st->picker_selected > 0) {
+            st->picker_selected--;
+        }
+        return;
+    }
+
+    if (ch == KEY_DOWN) {
+        if ((size_t)(st->picker_selected + 1) < st->picker_count) {
+            st->picker_selected++;
+        }
+        return;
+    }
+
+    if (ch == '/') {
+        open_prompt(st, PROMPT_ADD_BOOK, "Add EPUB path:");
+        return;
+    }
+
+    if (ch == 'a' || ch == 'A' || ch == 10 || ch == KEY_ENTER) {
+        if (st->picker_count == 0) {
+            set_status(st, "Nothing to select here");
+            return;
+        }
+        picker_select_entry(st, st->picker_selected);
+        return;
+    }
+}
+
 int ui_ncurses_run(Library *lib) {
     NcursesState st;
     int running = 1;
+    const char *home;
+    char cwd[PATH_MAX_LEN];
 
     if (lib == NULL) {
         return -1;
@@ -469,6 +881,15 @@ int ui_ncurses_run(Library *lib) {
     memset(&st, 0, sizeof(st));
     st.lib = lib;
     st.mode = SCREEN_LIBRARY;
+
+    home = getenv("HOME");
+    if (home != NULL && home[0] != '\0') {
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), home);
+    } else if (getcwd(cwd, sizeof(cwd)) != NULL) {
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), cwd);
+    } else {
+        copy_safe(st.picker_dir, sizeof(st.picker_dir), "/");
+    }
 
     initscr();
     cbreak();
@@ -483,6 +904,8 @@ int ui_ncurses_run(Library *lib) {
             render_library(&st);
         } else if (st.mode == SCREEN_READER) {
             render_reader_page(&st);
+        } else if (st.mode == SCREEN_FILE_PICKER) {
+            render_file_picker(&st);
         } else {
             render_prompt(&st);
         }
@@ -496,6 +919,8 @@ int ui_ncurses_run(Library *lib) {
             handle_library_input(&st, ch, &running);
         } else if (st.mode == SCREEN_READER) {
             handle_reader_input(&st, ch);
+        } else if (st.mode == SCREEN_FILE_PICKER) {
+            handle_file_picker_input(&st, ch);
         } else {
             handle_prompt_input(&st, ch);
         }
