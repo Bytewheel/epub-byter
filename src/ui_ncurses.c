@@ -22,6 +22,7 @@
 #endif
 
 #define PICKER_MAX_ENTRIES 2048
+#define LINK_MAX_ENTRIES 512
 
 typedef struct {
     char name[PATH_MAX_LEN];
@@ -33,7 +34,8 @@ typedef enum {
     SCREEN_LIBRARY = 0,
     SCREEN_READER = 1,
     SCREEN_PROMPT = 2,
-    SCREEN_FILE_PICKER = 3
+    SCREEN_FILE_PICKER = 3,
+    SCREEN_LINK_PICKER = 4
 } ScreenMode;
 
 typedef struct {
@@ -55,6 +57,12 @@ typedef struct {
     size_t picker_count;
     int picker_selected;
     int picker_scroll;
+
+    EpubLink link_entries[LINK_MAX_ENTRIES];
+    size_t link_count;
+    int link_selected;
+    int link_scroll;
+    char link_source_chapter[PATH_MAX_LEN];
 } NcursesState;
 
 enum {
@@ -379,7 +387,9 @@ static void render_library(NcursesState *st) {
     erase();
 
     mvprintw(0, 0, "ByteWheel ncurses | Library (%zu books)", st->lib->count);
-    mvprintw(1, 0, "Arrows: select  Enter: open  a: file picker  /: manual path  m: marks  q: quit");
+    mvprintw(1,
+             0,
+             "Arrows: select  Enter: open  a: file picker  t: TOC  i: index  /: manual path  m: marks  q: quit");
 
     list_rows = rows - 4;
     if (list_rows < 1) {
@@ -526,9 +536,12 @@ static int render_reader_page(NcursesState *st) {
              page_count);
     mvprintw(1,
              0,
-             "Left/Right: page  Up/Down: chapter  b: bookmark  j: jump mark  m: list marks  Esc: back  q: quit");
+             "Left/Right: page  Up/Down: chapter  l: links  t: TOC  i: index");
+    mvprintw(2,
+             0,
+             "b: bookmark  j: jump mark  m: list marks  Esc: back  q: quit");
 
-    y = 3;
+    y = 4;
     for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
         mvprintw(y, 0, "%.*s", cols > 1 ? cols - 1 : 0, layout.lines[i]);
         y++;
@@ -635,6 +648,115 @@ static void render_file_picker(NcursesState *st) {
     refresh();
 }
 
+static int open_link_picker(NcursesState *st) {
+    size_t count = 0;
+
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    copy_safe(st->link_source_chapter,
+              sizeof(st->link_source_chapter),
+              st->runtime.epub.chapter_paths[st->runtime.pos.chapter]);
+
+    if (reader_runtime_collect_links(&st->runtime,
+                                     st->link_entries,
+                                     LINK_MAX_ENTRIES,
+                                     &count) != 0) {
+        set_status(st, "Failed to collect links");
+        return -1;
+    }
+
+    if (count == 0) {
+        set_status(st, "No hyperlinks in this chapter");
+        return 0;
+    }
+
+    st->link_count = count;
+    st->link_selected = 0;
+    st->link_scroll = 0;
+    st->mode = SCREEN_LINK_PICKER;
+    return 0;
+}
+
+static void render_link_picker(NcursesState *st) {
+    int rows;
+    int cols;
+    int list_rows;
+    int i;
+    int start;
+    int name_cols;
+
+    getmaxyx(stdscr, rows, cols);
+    erase();
+
+    mvprintw(0, 0, "ByteWheel ncurses | Hyperlink Picker");
+    mvprintw(1, 0, "Up/Down select  Enter open  Esc close  t TOC  i Index");
+
+    list_rows = rows - 4;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    name_cols = cols - 8;
+    if (name_cols < 8) {
+        name_cols = 8;
+    }
+
+    if (st->link_count == 0) {
+        mvprintw(3, 0, "No hyperlinks in this chapter.");
+    } else {
+        if (st->link_selected < st->link_scroll) {
+            st->link_scroll = st->link_selected;
+        }
+        if (st->link_selected >= st->link_scroll + list_rows) {
+            st->link_scroll = st->link_selected - list_rows + 1;
+        }
+        if (st->link_scroll < 0) {
+            st->link_scroll = 0;
+        }
+
+        start = st->link_scroll;
+        for (i = 0; i < list_rows && (size_t)(start + i) < st->link_count; ++i) {
+            int idx = start + i;
+            const EpubLink *e = &st->link_entries[idx];
+            const char *label = e->label[0] != '\0' ? e->label : e->href;
+
+            if (idx == st->link_selected) {
+                attron(A_REVERSE);
+            }
+
+            mvprintw(3 + i, 0, "%3d) %-*.*s", idx + 1, name_cols, name_cols, label);
+
+            if (idx == st->link_selected) {
+                attroff(A_REVERSE);
+            }
+        }
+    }
+
+    draw_status(st, rows, cols);
+    refresh();
+}
+
+static void open_toc_or_index(NcursesState *st, const char *kind) {
+    if (reader_runtime_open_special(st->lib, &st->runtime, kind) != 0) {
+        if (strcmp(kind, "toc") == 0) {
+            set_status(st, "No table of contents found");
+        } else {
+            set_status(st, "No index chapter found");
+        }
+        return;
+    }
+
+    st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+    st->mode = SCREEN_READER;
+    if (strcmp(kind, "toc") == 0) {
+        set_status(st, "Opened table of contents");
+    } else {
+        set_status(st, "Opened index");
+    }
+}
+
 static void prompt_complete(NcursesState *st) {
     if (st->prompt_action == PROMPT_ADD_BOOK) {
         BookRecord *book = NULL;
@@ -731,6 +853,40 @@ static void handle_library_input(NcursesState *st, int ch, int *running) {
         return;
     }
 
+    if (ch == 't' || ch == 'T') {
+        if (st->lib->count == 0) {
+            set_status(st, "No books in library");
+            return;
+        }
+
+        if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+            set_status(st, "Failed to open selected book");
+            st->has_runtime = 0;
+            return;
+        }
+
+        st->has_runtime = 1;
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (ch == 'i' || ch == 'I') {
+        if (st->lib->count == 0) {
+            set_status(st, "No books in library");
+            return;
+        }
+
+        if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+            set_status(st, "Failed to open selected book");
+            st->has_runtime = 0;
+            return;
+        }
+
+        st->has_runtime = 1;
+        open_toc_or_index(st, "index");
+        return;
+    }
+
     if (ch == '/') {
         open_prompt(st, PROMPT_ADD_BOOK, "Add EPUB path:");
         return;
@@ -801,15 +957,17 @@ static void handle_reader_input(NcursesState *st, int ch) {
         return;
     }
 
-    if (ch == KEY_DOWN) {
-        size_t chapter = st->runtime.pos.chapter + 1;
-        if (chapter < st->runtime.epub.chapter_count) {
-            if (reader_runtime_goto_chapter(st->lib, &st->runtime, chapter) != 0) {
-                set_status(st, "Failed to jump chapter");
+        if (ch == KEY_DOWN) {
+            size_t chapter = st->runtime.pos.chapter + 1;
+            if (chapter < st->runtime.epub.chapter_count) {
+                if (reader_runtime_goto_chapter(st->lib, &st->runtime, chapter) != 0) {
+                    set_status(st, "Failed to jump chapter");
+                } else {
+                    st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+                }
             }
+            return;
         }
-        return;
-    }
 
     if (ch == KEY_UP) {
         if (st->runtime.pos.chapter > 0) {
@@ -817,6 +975,8 @@ static void handle_reader_input(NcursesState *st, int ch) {
                                             &st->runtime,
                                             st->runtime.pos.chapter - 1) != 0) {
                 set_status(st, "Failed to jump chapter");
+            } else {
+                st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
             }
         }
         return;
@@ -884,6 +1044,21 @@ static void handle_reader_input(NcursesState *st, int ch) {
                      st->runtime.book->bookmarks[0].cfi);
             set_status(st, msg);
         }
+        return;
+    }
+
+    if (ch == 'l' || ch == 'L') {
+        open_link_picker(st);
+        return;
+    }
+
+    if (ch == 't' || ch == 'T') {
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (ch == 'i' || ch == 'I') {
+        open_toc_or_index(st, "index");
         return;
     }
 }
@@ -1013,6 +1188,58 @@ static void handle_file_picker_input(NcursesState *st, int ch) {
     }
 }
 
+static void handle_link_picker_input(NcursesState *st, int ch) {
+    if (ch == 27) {
+        st->mode = SCREEN_READER;
+        return;
+    }
+
+    if (ch == KEY_UP) {
+        if (st->link_selected > 0) {
+            st->link_selected--;
+        }
+        return;
+    }
+
+    if (ch == KEY_DOWN) {
+        if ((size_t)(st->link_selected + 1) < st->link_count) {
+            st->link_selected++;
+        }
+        return;
+    }
+
+    if (ch == 't' || ch == 'T') {
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (ch == 'i' || ch == 'I') {
+        open_toc_or_index(st, "index");
+        return;
+    }
+
+    if (ch == 10 || ch == KEY_ENTER) {
+        if (st->link_count == 0 || st->link_selected < 0 ||
+            (size_t)st->link_selected >= st->link_count) {
+            set_status(st, "No link selected");
+            return;
+        }
+
+        if (reader_runtime_open_link(st->lib,
+                                     &st->runtime,
+                                     st->link_source_chapter,
+                                     st->link_entries[st->link_selected].href) != 0) {
+            set_status(st, "Failed to open link");
+            return;
+        }
+
+        st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+        st->mode = SCREEN_READER;
+        set_status(st, "Opened link target");
+        return;
+    }
+}
+
 int ui_ncurses_run(Library *lib) {
     NcursesState st;
     int running = 1;
@@ -1052,6 +1279,8 @@ int ui_ncurses_run(Library *lib) {
             render_reader_page(&st);
         } else if (st.mode == SCREEN_FILE_PICKER) {
             render_file_picker(&st);
+        } else if (st.mode == SCREEN_LINK_PICKER) {
+            render_link_picker(&st);
         } else {
             render_prompt(&st);
         }
@@ -1072,6 +1301,8 @@ int ui_ncurses_run(Library *lib) {
             handle_reader_input(&st, ch);
         } else if (st.mode == SCREEN_FILE_PICKER) {
             handle_file_picker_input(&st, ch);
+        } else if (st.mode == SCREEN_LINK_PICKER) {
+            handle_link_picker_input(&st, ch);
         } else {
             handle_prompt_input(&st, ch);
         }

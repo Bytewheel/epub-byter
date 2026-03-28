@@ -12,6 +12,9 @@
 #define INPUT_MAX 2048
 #define CLI_DEFAULT_PAGE_COLS 78
 #define CLI_DEFAULT_PAGE_LINES 22
+#define CLI_LINK_PICKER_LIMIT 128
+
+static int show_current_page(Library *lib, ReaderRuntime *runtime);
 
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
@@ -79,6 +82,90 @@ static int is_integer_string(const char *s) {
     }
 
     return 1;
+}
+
+static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const char *kind) {
+    if (reader_runtime_open_special(lib, runtime, kind) != 0) {
+        if (strcmp(kind, "toc") == 0) {
+            printf("No table of contents chapter found.\n");
+        } else {
+            printf("No index chapter found.\n");
+        }
+        return -1;
+    }
+
+    show_current_page(lib, runtime);
+    return 0;
+}
+
+static int cli_reader_open_link_picker(Library *lib, ReaderRuntime *runtime) {
+    EpubLink links[CLI_LINK_PICKER_LIMIT];
+    size_t link_count = 0;
+    char input[INPUT_MAX];
+    size_t i;
+    const char *source_chapter;
+
+    source_chapter = runtime->epub.chapter_paths[runtime->pos.chapter];
+
+    if (reader_runtime_collect_links(runtime,
+                                     links,
+                                     sizeof(links) / sizeof(links[0]),
+                                     &link_count) != 0) {
+        printf("Failed to collect links from current chapter.\n");
+        return -1;
+    }
+
+    if (link_count == 0) {
+        printf("No hyperlinks found in this chapter.\n");
+        return 0;
+    }
+
+    printf("\nLink Picker (%zu links)\n", link_count);
+    for (i = 0; i < link_count; ++i) {
+        char label[EPUB_LINK_LABEL_MAX];
+        copy_safe(label, sizeof(label), links[i].label);
+        trim_right(label);
+        if (label[0] == '\0') {
+            copy_safe(label, sizeof(label), links[i].href);
+        }
+        printf("  %3zu) %s\n", i + 1, label);
+    }
+
+    printf("Pick link number (or blank to cancel): ");
+    if (fgets(input, sizeof(input), stdin) == NULL) {
+        printf("\n");
+        return 0;
+    }
+
+    trim_right(input);
+    if (input[0] == '\0') {
+        printf("Cancelled.\n");
+        return 0;
+    }
+
+    if (!is_integer_string(input)) {
+        printf("Invalid link selection.\n");
+        return -1;
+    }
+
+    {
+        unsigned long n = strtoul(input, NULL, 10);
+        if (n < 1 || n > link_count) {
+            printf("Link out of range (1-%zu).\n", link_count);
+            return -1;
+        }
+
+        if (reader_runtime_open_link(lib,
+                                     runtime,
+                                     source_chapter,
+                                     links[n - 1].href) != 0) {
+            printf("Failed to open link target.\n");
+            return -1;
+        }
+    }
+
+    show_current_page(lib, runtime);
+    return 0;
 }
 
 static int cmd_is(const char *cmd,
@@ -249,6 +336,9 @@ static void print_reader_help(void) {
     printf("  mark|m <name>       Save bookmark at current spot\n");
     printf("  marks|ml            List bookmarks for this book\n");
     printf("  jump|j <name>       Jump to bookmark\n");
+    printf("  toc|t               Jump to table of contents\n");
+    printf("  index|ix            Jump to index chapter\n");
+    printf("  links|ln            Open hyperlink picker\n");
     printf("  back|b|q            Return to library view\n");
 }
 
@@ -543,6 +633,44 @@ static int reader_session(Library *lib, const char *book_id) {
                 show_current_page(lib, &runtime);
             }
             continue;
+        }
+
+        if (cmd_is(cmd, "toc", "t", NULL, NULL)) {
+            cli_reader_jump_special(lib, &runtime, "toc");
+            continue;
+        }
+
+        if (cmd_is(cmd, "index", "ix", NULL, NULL)) {
+            cli_reader_jump_special(lib, &runtime, "index");
+            continue;
+        }
+
+        if (cmd_is(cmd, "links", "ln", NULL, NULL)) {
+            cli_reader_open_link_picker(lib, &runtime);
+            continue;
+        }
+
+        if (is_integer_string(cmd)) {
+            unsigned long n = strtoul(cmd, NULL, 10);
+            EpubLink links[CLI_LINK_PICKER_LIMIT];
+            size_t link_count = 0;
+            const char *source_chapter = runtime.epub.chapter_paths[runtime.pos.chapter];
+
+            if (reader_runtime_collect_links(&runtime,
+                                             links,
+                                             sizeof(links) / sizeof(links[0]),
+                                             &link_count) == 0 &&
+                n >= 1 && n <= link_count) {
+                if (reader_runtime_open_link(lib,
+                                             &runtime,
+                                             source_chapter,
+                                             links[n - 1].href) == 0) {
+                    show_current_page(lib, &runtime);
+                    continue;
+                }
+                printf("Failed to open link target.\n");
+                continue;
+            }
         }
 
         if (cmd_is(cmd, "back", "b", "quit", "q") || strcmp(cmd, "exit") == 0) {

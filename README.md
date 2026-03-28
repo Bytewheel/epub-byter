@@ -90,20 +90,22 @@ GUI supports a custom font path:
 
 GUI controls:
 
-- Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system
+- Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system, `T` open TOC, `I` open index
 - File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
-- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words
+- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words; `L` links picker, `T` TOC, `I` index
+- Link picker: arrows move selection, Enter opens link, mouse click opens clicked link, `Esc` closes picker
 
 ncurses controls:
 
-- Library: `a` file picker, `/` manual path, arrows navigate, Enter open
+- Library: `a` file picker, `/` manual path, arrows navigate, Enter open, `t` TOC, `i` index
 - File picker: arrows navigate, Enter select/open, Backspace parent, `r` refresh, `Esc` cancel, `/` manual path
-- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation
+- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation; `l` links picker, `t` TOC, `i` index
+- Link picker: arrows move selection, Enter opens link, `Esc` closes picker
 
 CLI abbreviations:
 
 - Library: `h` help, `a` add, `l` list, `o` open, `m` marks, `q` quit
-- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `b`/`q` back
+- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `t` toc, `ix` index, `ln` links, `b`/`q` back
 
 ## CLI Commands
 
@@ -127,6 +129,10 @@ Reader mode:
 - `mark <name>`
 - `marks`
 - `jump <name>`
+- `toc`
+- `index`
+- `links`
+- `<number>` (open numbered link from current `links` list)
 - `back`
 
 ## Notes

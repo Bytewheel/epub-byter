@@ -4,6 +4,13 @@
 #include "library.h"
 
 #define MAX_CHAPTERS 2048
+#define EPUB_MAX_LINKS 512
+#define EPUB_LINK_LABEL_MAX 192
+
+typedef struct {
+    char label[EPUB_LINK_LABEL_MAX];
+    char href[PATH_MAX_LEN];
+} EpubLink;
 
 typedef struct {
     char title[TITLE_MAX];
@@ -26,6 +33,24 @@ int epub_load(const char *epub_path, EpubBook *out_book);
 int epub_read_chapter_text(const char *epub_path,
                            const char *chapter_path,
                            char **text_out);
+
+int epub_extract_links(const char *epub_path,
+                       const char *chapter_path,
+                       EpubLink *links_out,
+                       size_t max_links,
+                       size_t *link_count_out);
+
+int epub_resolve_href_target(const EpubBook *book,
+                             const char *source_chapter_path,
+                             const char *href,
+                             size_t *chapter_idx_out,
+                             char *local_cfi_out,
+                             size_t local_cfi_out_size);
+
+int epub_find_special_chapter(const char *epub_path,
+                              const EpubBook *book,
+                              const char *kind,
+                              size_t *chapter_idx_out);
 
 int epub_build_local_cfi(const char *epub_path,
                          const char *chapter_path,

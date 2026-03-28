@@ -653,6 +653,104 @@ int reader_runtime_goto_page_layout(Library *lib,
     return 0;
 }
 
+int reader_runtime_open_link(Library *lib,
+                             ReaderRuntime *runtime,
+                             const char *source_chapter_path,
+                             const char *href) {
+    size_t chapter_idx;
+    char local_cfi[CFI_MAX];
+    size_t char_offset = 0;
+
+    if (runtime == NULL || source_chapter_path == NULL || href == NULL) {
+        return -1;
+    }
+
+    if (epub_resolve_href_target(&runtime->epub,
+                                 source_chapter_path,
+                                 href,
+                                 &chapter_idx,
+                                 local_cfi,
+                                 sizeof(local_cfi)) != 0) {
+        return -1;
+    }
+
+    if (chapter_idx >= runtime->epub.chapter_count) {
+        return -1;
+    }
+
+    runtime->pos.chapter = chapter_idx;
+    runtime->pos.char_offset = 0;
+
+    if (local_cfi[0] != '\0' &&
+        epub_offset_from_local_cfi(runtime->book->path,
+                                   runtime->epub.chapter_paths[chapter_idx],
+                                   local_cfi,
+                                   &char_offset) == 0) {
+        runtime->pos.char_offset = char_offset;
+    }
+
+    if (clamp_position(runtime, READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+
+    if (reader_runtime_save_position(lib, runtime) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int reader_runtime_open_special(Library *lib,
+                                ReaderRuntime *runtime,
+                                const char *kind) {
+    size_t chapter_idx;
+
+    if (runtime == NULL || kind == NULL) {
+        return -1;
+    }
+
+    if (epub_find_special_chapter(runtime->book->path, &runtime->epub, kind, &chapter_idx) != 0) {
+        return -1;
+    }
+
+    if (chapter_idx >= runtime->epub.chapter_count) {
+        return -1;
+    }
+
+    runtime->pos.chapter = chapter_idx;
+    runtime->pos.char_offset = 0;
+
+    if (clamp_position(runtime, READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+
+    if (reader_runtime_save_position(lib, runtime) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int reader_runtime_collect_links(const ReaderRuntime *runtime,
+                                 EpubLink *links_out,
+                                 size_t max_links,
+                                 size_t *count_out) {
+    if (runtime == NULL || runtime->book == NULL || count_out == NULL || links_out == NULL ||
+        max_links == 0) {
+        return -1;
+    }
+
+    if (runtime->pos.chapter >= runtime->epub.chapter_count) {
+        return -1;
+    }
+
+    return epub_extract_links(runtime->book->path,
+                              runtime->epub.chapter_paths[runtime->pos.chapter],
+                              links_out,
+                              max_links,
+                              count_out);
+}
+
 int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name) {
     char cfi[CFI_MAX];
 

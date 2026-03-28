@@ -43,7 +43,8 @@ typedef enum {
     GUI_LIBRARY = 0,
     GUI_READER = 1,
     GUI_PROMPT = 2,
-    GUI_FILE_PICKER = 3
+    GUI_FILE_PICKER = 3,
+    GUI_LINK_PICKER = 4
 } GuiScreen;
 
 typedef enum {
@@ -121,6 +122,12 @@ typedef struct {
     size_t picker_count;
     int picker_selected;
     int picker_scroll;
+
+    EpubLink link_entries[EPUB_MAX_LINKS];
+    size_t link_count;
+    int link_selected;
+    int link_scroll;
+    char link_source_chapter[PATH_MAX_LEN];
 
     ThemeMode theme_mode;
     ThemeMode theme_resolved;
@@ -1098,7 +1105,7 @@ static void render_library(GuiState *st) {
               st->theme.soft,
               26,
               58,
-              "Arrows select | Enter open | A file picker | / manual path | 1 light 2 dark 3 system | Q quit");
+              "Arrows select | Enter open | A file picker | T TOC | I index | / path | 1 light 2 dark 3 system | Q quit");
 
     panel.x = 18;
     panel.y = 92;
@@ -1275,7 +1282,7 @@ static void render_reader(GuiState *st) {
               st->theme.soft,
               24,
               84,
-              "Left/Right page | Up/Down chapter | B bookmark | J jump | M marks | Esc library | 1/2/3 theme");
+              "Left/Right page | Up/Down chapter | L links | T TOC | I index | B/J/M marks | Esc library");
 
     page.x = 18;
     page.y = 112;
@@ -1370,6 +1377,122 @@ static void render_file_picker(GuiState *st) {
     }
 
     render_status_bar(st);
+}
+
+static int open_link_picker(GuiState *st) {
+    size_t count = 0;
+
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    copy_safe(st->link_source_chapter,
+              sizeof(st->link_source_chapter),
+              st->runtime.epub.chapter_paths[st->runtime.pos.chapter]);
+
+    if (reader_runtime_collect_links(&st->runtime,
+                                     st->link_entries,
+                                     EPUB_MAX_LINKS,
+                                     &count) != 0) {
+        set_status(st, "Failed to collect links");
+        return -1;
+    }
+
+    if (count == 0) {
+        set_status(st, "No hyperlinks in this chapter");
+        return 0;
+    }
+
+    st->link_count = count;
+    st->link_selected = 0;
+    st->link_scroll = 0;
+    st->screen = GUI_LINK_PICKER;
+    return 0;
+}
+
+static void render_link_picker(GuiState *st) {
+    int i;
+    int row_h;
+    int visible;
+    int start;
+    Rect panel;
+
+    draw_gradient_bg(st);
+
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Hyperlink Picker");
+    draw_text(st->renderer,
+              st->font_small,
+              st->theme.soft,
+              26,
+              58,
+              "Up/Down select | Enter open link | Esc close | T TOC | I Index");
+
+    panel.x = 18;
+    panel.y = 92;
+    panel.w = st->win_w - 36;
+    panel.h = st->win_h - 140;
+    rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
+
+    if (st->link_count == 0) {
+        draw_text(st->renderer, st->font_main, st->theme.ink, 36, 140, "No hyperlinks in this chapter.");
+        render_status_bar(st);
+        return;
+    }
+
+    row_h = 44;
+    visible = (st->win_h - 206) / row_h;
+    if (visible < 1) {
+        visible = 1;
+    }
+
+    if (st->link_selected < st->link_scroll) {
+        st->link_scroll = st->link_selected;
+    }
+    if (st->link_selected >= st->link_scroll + visible) {
+        st->link_scroll = st->link_selected - visible + 1;
+    }
+    if (st->link_scroll < 0) {
+        st->link_scroll = 0;
+    }
+
+    start = st->link_scroll;
+    for (i = 0; i < visible && (size_t)(start + i) < st->link_count; ++i) {
+        int idx = start + i;
+        int y = 132 + i * row_h;
+        Rect row = {32, y, st->win_w - 64, row_h - 6};
+        const EpubLink *e = &st->link_entries[idx];
+        const char *label = e->label[0] != '\0' ? e->label : e->href;
+
+        if (idx == st->link_selected) {
+            rounded_box(st->renderer, row, 12, st->theme.card_active, st->theme.card_border, 1);
+        } else {
+            rounded_box(st->renderer, row, 12, st->theme.card, st->theme.panel_border, 1);
+        }
+
+        draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 10, label);
+    }
+
+    render_status_bar(st);
+}
+
+static void open_toc_or_index(GuiState *st, const char *kind) {
+    if (reader_runtime_open_special(st->lib, &st->runtime, kind) != 0) {
+        if (strcmp(kind, "toc") == 0) {
+            set_status(st, "No table of contents chapter found");
+        } else {
+            set_status(st, "No index chapter found");
+        }
+        return;
+    }
+
+    st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+    reader_clear_cache(st);
+    st->screen = GUI_READER;
+    if (strcmp(kind, "toc") == 0) {
+        set_status(st, "Opened table of contents");
+    } else {
+        set_status(st, "Opened index");
+    }
 }
 
 static void render_prompt_overlay(GuiState *st) {
@@ -1467,6 +1590,38 @@ static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
         return;
     }
 
+    if (key == SDLK_t) {
+        if (st->lib->count == 0) {
+            set_status(st, "No books in library");
+            return;
+        }
+
+        if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+            set_status(st, "Failed to open selected book");
+            return;
+        }
+
+        st->has_runtime = 1;
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (key == SDLK_i) {
+        if (st->lib->count == 0) {
+            set_status(st, "No books in library");
+            return;
+        }
+
+        if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+            set_status(st, "Failed to open selected book");
+            return;
+        }
+
+        st->has_runtime = 1;
+        open_toc_or_index(st, "index");
+        return;
+    }
+
     if (key == SDLK_SLASH) {
         open_prompt(st, GUI_PROMPT_ADD_BOOK, "Add EPUB path:");
         return;
@@ -1538,6 +1693,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
                                             st->runtime.pos.chapter - 1) != 0) {
                 set_status(st, "Failed to open previous chapter");
             } else {
+                st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
             }
         }
@@ -1550,6 +1706,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
             if (reader_runtime_goto_chapter(st->lib, &st->runtime, next) != 0) {
                 set_status(st, "Failed to open next chapter");
             } else {
+                st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
             }
         }
@@ -1611,6 +1768,21 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
 
     if (key == SDLK_b) {
         open_prompt(st, GUI_PROMPT_BOOKMARK, "Bookmark name:");
+        return;
+    }
+
+    if (key == SDLK_l) {
+        open_link_picker(st);
+        return;
+    }
+
+    if (key == SDLK_t) {
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (key == SDLK_i) {
+        open_toc_or_index(st, "index");
         return;
     }
 
@@ -1714,6 +1886,127 @@ static void handle_file_picker_key(GuiState *st, SDL_Keycode key) {
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_a) {
         picker_select_current(st);
     }
+}
+
+static void handle_link_picker_key(GuiState *st, SDL_Keycode key) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
+    if (key == SDLK_ESCAPE) {
+        st->screen = GUI_READER;
+        return;
+    }
+
+    if (key == SDLK_UP) {
+        if (st->link_selected > 0) {
+            st->link_selected--;
+        }
+        return;
+    }
+
+    if (key == SDLK_DOWN) {
+        if ((size_t)(st->link_selected + 1) < st->link_count) {
+            st->link_selected++;
+        }
+        return;
+    }
+
+    if (key == SDLK_t) {
+        open_toc_or_index(st, "toc");
+        return;
+    }
+
+    if (key == SDLK_i) {
+        open_toc_or_index(st, "index");
+        return;
+    }
+
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+        if (st->link_count == 0 || st->link_selected < 0 ||
+            (size_t)st->link_selected >= st->link_count) {
+            set_status(st, "No link selected");
+            return;
+        }
+
+        if (reader_runtime_open_link(st->lib,
+                                     &st->runtime,
+                                     st->link_source_chapter,
+                                     st->link_entries[st->link_selected].href) != 0) {
+            set_status(st, "Failed to open link target");
+            return;
+        }
+
+        st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+        reader_clear_cache(st);
+        st->screen = GUI_READER;
+        set_status(st, "Opened link target");
+    }
+}
+
+static int link_picker_row_at(const GuiState *st, int x, int y) {
+    int row_h = 44;
+    int top = 132;
+    int left = 32;
+    int width;
+    int max_rows;
+    int local_row;
+    int idx;
+
+    if (st == NULL) {
+        return -1;
+    }
+
+    width = st->win_w - 64;
+    if (x < left || x >= left + width || y < top) {
+        return -1;
+    }
+
+    max_rows = (st->win_h - 206) / row_h;
+    if (max_rows < 1) {
+        max_rows = 1;
+    }
+
+    local_row = (y - top) / row_h;
+    if (local_row < 0 || local_row >= max_rows) {
+        return -1;
+    }
+
+    idx = st->link_scroll + local_row;
+    if (idx < 0 || (size_t)idx >= st->link_count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static void handle_link_picker_mouse(GuiState *st, const SDL_Event *e) {
+    int idx;
+
+    if (st == NULL || e == NULL || e->type != SDL_MOUSEBUTTONDOWN ||
+        e->button.button != SDL_BUTTON_LEFT) {
+        return;
+    }
+
+    idx = link_picker_row_at(st, e->button.x, e->button.y);
+    if (idx < 0) {
+        return;
+    }
+
+    st->link_selected = idx;
+
+    if (reader_runtime_open_link(st->lib,
+                                 &st->runtime,
+                                 st->link_source_chapter,
+                                 st->link_entries[(size_t)idx].href) != 0) {
+        set_status(st, "Failed to open link target");
+        return;
+    }
+
+    st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+    reader_clear_cache(st);
+    st->screen = GUI_READER;
+    set_status(st, "Opened link target");
 }
 
 static int load_fonts(GuiState *st, const char *override_path) {
@@ -1904,7 +2197,11 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
                     handle_reader_key(&st, e.key.keysym.sym);
                 } else if (st.screen == GUI_FILE_PICKER) {
                     handle_file_picker_key(&st, e.key.keysym.sym);
+                } else if (st.screen == GUI_LINK_PICKER) {
+                    handle_link_picker_key(&st, e.key.keysym.sym);
                 }
+            } else if (st.screen == GUI_LINK_PICKER && e.type == SDL_MOUSEBUTTONDOWN) {
+                handle_link_picker_mouse(&st, &e);
             }
         }
 
@@ -1919,6 +2216,8 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
             render_reader(&st);
         } else if (st.screen == GUI_FILE_PICKER) {
             render_file_picker(&st);
+        } else if (st.screen == GUI_LINK_PICKER) {
+            render_link_picker(&st);
         } else {
             render_prompt_overlay(&st);
         }

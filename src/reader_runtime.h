@@ -47,6 +47,20 @@ int reader_runtime_goto_page_layout(Library *lib,
                                     size_t max_lines,
                                     size_t max_cols);
 
+int reader_runtime_open_link(Library *lib,
+                             ReaderRuntime *runtime,
+                             const char *source_chapter_path,
+                             const char *href);
+
+int reader_runtime_open_special(Library *lib,
+                                ReaderRuntime *runtime,
+                                const char *kind);
+
+int reader_runtime_collect_links(const ReaderRuntime *runtime,
+                                 EpubLink *links_out,
+                                 size_t max_links,
+                                 size_t *count_out);
+
 int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name);
 int reader_runtime_jump_bookmark(Library *lib, ReaderRuntime *runtime, const char *name);
 
