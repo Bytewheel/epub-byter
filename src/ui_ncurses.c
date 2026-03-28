@@ -18,6 +18,13 @@
 #include <unistd.h>
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
+#if defined(_WIN32)
+#include <SDL.h>
+#include <SDL_image.h>
+#else
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
+#endif
 #include <sixel.h>
 #endif
 
@@ -92,33 +99,191 @@ enum {
 };
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
-static int sixel_draw_file(const char *path, int width_px, int height_px) {
+static int init_sixel_image_backend(void) {
+    static int state = -1;
+    int flags;
+
+    if (state >= 0) {
+        return state == 1 ? 0 : -1;
+    }
+
+    flags = IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG | IMG_INIT_TIF | IMG_INIT_WEBP);
+    if (flags == 0) {
+        state = 0;
+        return -1;
+    }
+
+    state = 1;
+    return 0;
+}
+
+static int decode_image_bytes_rgb24(const unsigned char *data,
+                                    size_t data_size,
+                                    int max_width_px,
+                                    int max_height_px,
+                                    unsigned char **pixels_out,
+                                    int *width_out,
+                                    int *height_out) {
+    SDL_RWops *rw;
+    SDL_Surface *decoded;
+    SDL_Surface *rgb;
+    SDL_Surface *final_surface;
+    SDL_Surface *scaled = NULL;
+    unsigned char *pixels;
+    size_t row_bytes;
+    size_t total_bytes;
+    int y;
+
+    if (data == NULL || data_size == 0 || pixels_out == NULL || width_out == NULL || height_out == NULL) {
+        return -1;
+    }
+
+    *pixels_out = NULL;
+    *width_out = 0;
+    *height_out = 0;
+
+    if (init_sixel_image_backend() != 0) {
+        return -1;
+    }
+
+    rw = SDL_RWFromConstMem(data, (int)data_size);
+    if (rw == NULL) {
+        return -1;
+    }
+
+    decoded = IMG_Load_RW(rw, 1);
+    if (decoded == NULL) {
+        return -1;
+    }
+
+    rgb = SDL_ConvertSurfaceFormat(decoded, SDL_PIXELFORMAT_RGB24, 0);
+    SDL_FreeSurface(decoded);
+    if (rgb == NULL || rgb->w <= 0 || rgb->h <= 0) {
+        if (rgb != NULL) {
+            SDL_FreeSurface(rgb);
+        }
+        return -1;
+    }
+
+    final_surface = rgb;
+    if (max_width_px > 0 || max_height_px > 0) {
+        float scale_x = 1.0f;
+        float scale_y = 1.0f;
+        float scale;
+        int target_w;
+        int target_h;
+
+        if (max_width_px > 0 && rgb->w > max_width_px) {
+            scale_x = (float)max_width_px / (float)rgb->w;
+        }
+        if (max_height_px > 0 && rgb->h > max_height_px) {
+            scale_y = (float)max_height_px / (float)rgb->h;
+        }
+
+        scale = scale_x < scale_y ? scale_x : scale_y;
+        if (scale < 1.0f) {
+            target_w = (int)((float)rgb->w * scale);
+            target_h = (int)((float)rgb->h * scale);
+            if (target_w < 1) {
+                target_w = 1;
+            }
+            if (target_h < 1) {
+                target_h = 1;
+            }
+
+            scaled = SDL_CreateRGBSurfaceWithFormat(0,
+                                                    target_w,
+                                                    target_h,
+                                                    24,
+                                                    SDL_PIXELFORMAT_RGB24);
+            if (scaled == NULL || SDL_BlitScaled(rgb, NULL, scaled, NULL) != 0) {
+                if (scaled != NULL) {
+                    SDL_FreeSurface(scaled);
+                }
+                SDL_FreeSurface(rgb);
+                return -1;
+            }
+
+            SDL_FreeSurface(rgb);
+            final_surface = scaled;
+        }
+    }
+
+    row_bytes = (size_t)final_surface->w * 3;
+    total_bytes = row_bytes * (size_t)final_surface->h;
+    pixels = (unsigned char *)malloc(total_bytes);
+    if (pixels == NULL) {
+        SDL_FreeSurface(final_surface);
+        return -1;
+    }
+
+    for (y = 0; y < final_surface->h; ++y) {
+        memcpy(pixels + (size_t)y * row_bytes,
+               (unsigned char *)final_surface->pixels + (size_t)y * (size_t)final_surface->pitch,
+               row_bytes);
+    }
+
+    *pixels_out = pixels;
+    *width_out = final_surface->w;
+    *height_out = final_surface->h;
+    SDL_FreeSurface(final_surface);
+    return 0;
+}
+
+static int sixel_draw_image_bytes(const unsigned char *data,
+                                  size_t data_size,
+                                  int width_px,
+                                  int height_px) {
     sixel_encoder_t *encoder = NULL;
     SIXELSTATUS st;
-    char width_opt[32];
-    char height_opt[32];
+    unsigned char *pixels = NULL;
+    int image_width;
+    int image_height;
 
-    if (path == NULL || path[0] == '\0') {
+    if (data == NULL || data_size == 0) {
+        return -1;
+    }
+
+    if (decode_image_bytes_rgb24(data,
+                                 data_size,
+                                 width_px,
+                                 height_px,
+                                 &pixels,
+                                 &image_width,
+                                 &image_height) != 0 ||
+        pixels == NULL || image_width <= 0 || image_height <= 0) {
+        free(pixels);
         return -1;
     }
 
     st = sixel_encoder_new(&encoder, NULL);
     if (SIXEL_FAILED(st) || encoder == NULL) {
+        free(pixels);
         return -1;
     }
 
-    snprintf(width_opt, sizeof(width_opt), "%d", width_px > 0 ? width_px : 480);
-    snprintf(height_opt, sizeof(height_opt), "%d", height_px > 0 ? height_px : 320);
-    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_WIDTH, width_opt);
-    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_HEIGHT, height_opt);
+    (void)width_px;
+    (void)height_px;
 
     st = sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_OUTPUT, "-");
     if (SIXEL_FAILED(st)) {
+        free(pixels);
         sixel_encoder_unref(encoder);
         return -1;
     }
 
-    st = sixel_encoder_encode(encoder, path);
+    if (getenv("TMUX") != NULL || getenv("STY") != NULL) {
+        (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_PENETRATE, NULL);
+    }
+
+    st = sixel_encoder_encode_bytes(encoder,
+                                    pixels,
+                                    image_width,
+                                    image_height,
+                                    SIXEL_PIXELFORMAT_RGB888,
+                                    NULL,
+                                    0);
+    free(pixels);
     sixel_encoder_unref(encoder);
     if (SIXEL_FAILED(st)) {
         return -1;
@@ -134,9 +299,6 @@ static int sixel_draw_temp_image(const ReaderRuntime *runtime,
                                  int height_px) {
     unsigned char *data = NULL;
     size_t data_size = 0;
-    char tmp_path[PATH_MAX];
-    int fd;
-    FILE *fp;
     int rc = -1;
 
     if (runtime == NULL || runtime->book == NULL || img == NULL) {
@@ -149,30 +311,7 @@ static int sixel_draw_temp_image(const ReaderRuntime *runtime,
         return -1;
     }
 
-    strncpy(tmp_path, "/tmp/bytewheel_inline_img_XXXXXX", sizeof(tmp_path) - 1);
-    tmp_path[sizeof(tmp_path) - 1] = '\0';
-    fd = mkstemp(tmp_path);
-    if (fd < 0) {
-        epub_free_bytes(data);
-        return -1;
-    }
-
-    fp = fdopen(fd, "wb");
-    if (fp == NULL) {
-        close(fd);
-        unlink(tmp_path);
-        epub_free_bytes(data);
-        return -1;
-    }
-
-    if (fwrite(data, 1, data_size, fp) == data_size) {
-        fclose(fp);
-        rc = sixel_draw_file(tmp_path, width_px, height_px);
-    } else {
-        fclose(fp);
-    }
-
-    unlink(tmp_path);
+    rc = sixel_draw_image_bytes(data, data_size, width_px, height_px);
     epub_free_bytes(data);
     return rc;
 }

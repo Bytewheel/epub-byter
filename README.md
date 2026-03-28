@@ -104,7 +104,7 @@ GUI controls:
 
 - Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system, `T` open TOC, `I` open index
 - File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
-- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words; `L` links picker, `V` image picker, `T` TOC, `I` index
+- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words plus inline image blocks; `L` links picker, `V` image picker, `T` TOC, `I` index
 - Link picker: arrows move selection, Enter opens link, mouse click opens clicked link, `Esc` closes picker
 - Image picker: arrows move selection, Enter opens image view, `Esc` closes picker
 - Image view: `Esc` back to image picker, `Up/Down` previous/next image
@@ -122,6 +122,8 @@ If built with SIXEL support, ncurses can render chapter images inline. To disabl
 ```bash
 BYTEWHEEL_TUI_SIXEL=0 ./build/bytewheel_ereader_ncurses
 ```
+
+If built with SIXEL support, CLI also renders chapter images inline when `[IMG:N]` markers appear.
 
 CLI abbreviations:
 
