@@ -16,12 +16,54 @@
 #include <unistd.h>
 #endif
 
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+#include <sixel.h>
+#endif
+
 #define INPUT_MAX 2048
 #define CLI_DEFAULT_PAGE_COLS 78
 #define CLI_DEFAULT_PAGE_LINES 22
 #define CLI_LINK_PICKER_LIMIT 128
 
+typedef struct {
+    EpubImage entries[EPUB_MAX_IMAGES];
+    size_t count;
+} CliImageCache;
+
 static int show_current_page(Library *lib, ReaderRuntime *runtime);
+
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+static int sixel_draw_file(const char *path, int width_px, int height_px) {
+    sixel_encoder_t *encoder = NULL;
+    SIXELSTATUS st;
+    char width_opt[32];
+    char height_opt[32];
+
+    if (path == NULL || path[0] == '\0') {
+        return -1;
+    }
+
+    st = sixel_encoder_new(&encoder, NULL);
+    if (SIXEL_FAILED(st) || encoder == NULL) {
+        return -1;
+    }
+
+    snprintf(width_opt, sizeof(width_opt), "%d", width_px > 0 ? width_px : 720);
+    snprintf(height_opt, sizeof(height_opt), "%d", height_px > 0 ? height_px : 420);
+    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_WIDTH, width_opt);
+    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_HEIGHT, height_opt);
+    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_OUTPUT, "-");
+
+    st = sixel_encoder_encode(encoder, path);
+    sixel_encoder_unref(encoder);
+    if (SIXEL_FAILED(st)) {
+        return -1;
+    }
+
+    fflush(stdout);
+    return 0;
+}
+#endif
 
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
@@ -175,6 +217,113 @@ static int cli_reader_open_link_picker(Library *lib, ReaderRuntime *runtime) {
     return 0;
 }
 
+static int cli_refresh_images(ReaderRuntime *runtime, CliImageCache *cache) {
+    if (runtime == NULL || cache == NULL) {
+        return -1;
+    }
+
+    cache->count = 0;
+    if (reader_runtime_collect_images(runtime,
+                                      cache->entries,
+                                      sizeof(cache->entries) / sizeof(cache->entries[0]),
+                                      &cache->count) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+static int cli_show_images(const CliImageCache *cache) {
+    size_t i;
+
+    if (cache == NULL) {
+        return -1;
+    }
+
+    if (cache->count == 0) {
+        printf("No images in this chapter.\n");
+        return 0;
+    }
+
+    printf("\nImages in chapter (%zu):\n", cache->count);
+    for (i = 0; i < cache->count; ++i) {
+        const EpubImage *img = &cache->entries[i];
+        const char *label = img->label[0] != '\0' ? img->label : img->path;
+        printf("  %3zu) %s\n", i + 1, label);
+    }
+
+    return 0;
+}
+
+static int cli_render_inline_images(const ReaderRuntime *runtime,
+                                    const char *marker,
+                                    const CliImageCache *cache,
+                                    size_t term_rows,
+                                    size_t term_cols) {
+#if !defined(BYTEWHEEL_ENABLE_SIXEL)
+    (void)runtime;
+    (void)marker;
+    (void)cache;
+    (void)term_rows;
+    (void)term_cols;
+    return 0;
+#else
+    const char *p = marker;
+
+    if (runtime == NULL || marker == NULL || cache == NULL || cache->count == 0) {
+        return 0;
+    }
+
+    if (strncmp(p, "[IMG:", 5) == 0) {
+        const char *marker_end = strchr(p, ']');
+        unsigned long n = 0;
+        if (marker_end == NULL) {
+            return 0;
+        }
+
+        n = strtoul(p + 5, NULL, 10);
+        if (n >= 1 && n <= cache->count) {
+            const EpubImage *img = &cache->entries[n - 1];
+            unsigned char *data = NULL;
+            size_t data_size = 0;
+            char tmp_path[PATH_MAX_LEN];
+            int fd;
+            FILE *fp;
+
+            if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) == 0 &&
+                data != NULL &&
+                data_size > 0) {
+                        printf("[Image %lu] %s\n", n, img->label[0] != '\0' ? img->label : img->path);
+                        copy_safe(tmp_path, sizeof(tmp_path), "/tmp/bytewheel_cli_inline_img_XXXXXX");
+                fd = mkstemp(tmp_path);
+                if (fd >= 0) {
+                    fp = fdopen(fd, "wb");
+                    if (fp != NULL) {
+                        if (fwrite(data, 1, data_size, fp) == data_size) {
+                            fclose(fp);
+                            if (sixel_draw_file(tmp_path,
+                                                (int)((term_cols > 20 ? term_cols - 2 : term_cols) * 8),
+                                                (int)((term_rows > 12 ? term_rows - 8 : term_rows) * 16)) != 0) {
+                                printf("[Sixel render failed]\n");
+                            }
+                        } else {
+                            fclose(fp);
+                        }
+                    } else {
+                        close(fd);
+                    }
+                    unlink(tmp_path);
+                }
+            }
+
+            epub_free_bytes(data);
+        }
+    }
+
+    return 0;
+#endif
+}
+
 static int cmd_is(const char *cmd,
                   const char *a,
                   const char *b,
@@ -319,10 +468,14 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
     size_t page_count;
     PageLayout layout;
     size_t i;
+    CliImageCache image_cache;
 
     if (runtime == NULL || text == NULL) {
         return -1;
     }
+
+    image_cache.count = 0;
+    (void)cli_refresh_images(runtime, &image_cache);
 
     cli_page_dims(&max_lines, &max_cols);
 
@@ -356,7 +509,17 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
     printf("----------------------------------------\n");
 
     for (i = 0; i < layout.line_count; ++i) {
-        printf("%s\n", layout.lines[i]);
+        const char *line_text = layout.lines[i];
+        printf("%s\n", line_text);
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+        if (line_text != NULL && strncmp(line_text, "[IMG:", 5) == 0) {
+            (void)cli_render_inline_images(runtime,
+                                           line_text,
+                                           &image_cache,
+                                           max_lines + 8,
+                                           max_cols + 2);
+        }
+#endif
     }
 
     printf("----------------------------------------\n");
@@ -406,6 +569,12 @@ static void print_reader_help(void) {
     printf("  toc|t               Jump to table of contents\n");
     printf("  index|ix            Jump to index chapter\n");
     printf("  links|ln            Open hyperlink picker\n");
+    printf("  images|img          List images in current chapter\n");
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    printf("                      (images render inline with SIXEL)\n");
+#else
+    printf("                      (SIXEL disabled at build)\n");
+#endif
     printf("  back|b|q            Return to library view\n");
 }
 
@@ -413,6 +582,7 @@ static int reader_session(Library *lib, const char *book_id) {
     ReaderRuntime runtime;
     char line[INPUT_MAX];
     char last_cmd[INPUT_MAX] = "";
+    CliImageCache image_cache;
 
     if (reader_runtime_open(lib, book_id, &runtime) != 0) {
         printf("Failed to open this EPUB book.\n");
@@ -423,6 +593,9 @@ static int reader_session(Library *lib, const char *book_id) {
     printf("Author: %s\n", runtime.book->author);
     printf("Chapters: %zu\n", runtime.epub.chapter_count);
     print_reader_help();
+
+    image_cache.count = 0;
+    (void)cli_refresh_images(&runtime, &image_cache);
 
     show_current_page(lib, &runtime);
     reader_runtime_save_position(lib, &runtime);
@@ -539,6 +712,7 @@ static int reader_session(Library *lib, const char *book_id) {
             size_t max_lines;
             size_t max_cols;
             int rc;
+            size_t chapter_before = runtime.pos.chapter;
 
             cli_page_dims(&max_lines, &max_cols);
             rc = reader_runtime_next_layout(lib, &runtime, max_lines, max_cols);
@@ -546,6 +720,9 @@ static int reader_session(Library *lib, const char *book_id) {
                 printf("Already at end of book.\n");
             } else if (rc != 0) {
                 printf("Failed to move to next page.\n");
+            }
+            if (chapter_before != runtime.pos.chapter) {
+                (void)cli_refresh_images(&runtime, &image_cache);
             }
             show_current_page(lib, &runtime);
             continue;
@@ -555,6 +732,7 @@ static int reader_session(Library *lib, const char *book_id) {
             size_t max_lines;
             size_t max_cols;
             int rc;
+            size_t chapter_before = runtime.pos.chapter;
 
             cli_page_dims(&max_lines, &max_cols);
             rc = reader_runtime_next_layout(lib, &runtime, max_lines, max_cols);
@@ -562,6 +740,9 @@ static int reader_session(Library *lib, const char *book_id) {
                 printf("Already at end of book.\n");
             } else if (rc != 0) {
                 printf("Failed to move to next page.\n");
+            }
+            if (chapter_before != runtime.pos.chapter) {
+                (void)cli_refresh_images(&runtime, &image_cache);
             }
             show_current_page(lib, &runtime);
             continue;
@@ -571,6 +752,7 @@ static int reader_session(Library *lib, const char *book_id) {
             size_t max_lines;
             size_t max_cols;
             int rc;
+            size_t chapter_before = runtime.pos.chapter;
 
             cli_page_dims(&max_lines, &max_cols);
             rc = reader_runtime_prev_layout(lib, &runtime, max_lines, max_cols);
@@ -578,6 +760,9 @@ static int reader_session(Library *lib, const char *book_id) {
                 printf("Already at beginning of book.\n");
             } else if (rc != 0) {
                 printf("Failed to move to previous page.\n");
+            }
+            if (chapter_before != runtime.pos.chapter) {
+                (void)cli_refresh_images(&runtime, &image_cache);
             }
             show_current_page(lib, &runtime);
             continue;
@@ -599,6 +784,7 @@ static int reader_session(Library *lib, const char *book_id) {
                 if (reader_runtime_goto_chapter(lib, &runtime, chapter - 1) != 0) {
                     printf("Failed to jump chapter.\n");
                 } else {
+                    (void)cli_refresh_images(&runtime, &image_cache);
                     show_current_page(lib, &runtime);
                 }
             }
@@ -651,6 +837,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                                     max_cols) != 0) {
                     printf("Failed to jump to page.\n");
                 } else {
+                    (void)cli_refresh_images(&runtime, &image_cache);
                     show_current_page(lib, &runtime);
                 }
             }
@@ -704,23 +891,38 @@ static int reader_session(Library *lib, const char *book_id) {
             if (reader_runtime_jump_bookmark(lib, &runtime, args) != 0) {
                 printf("Bookmark '%s' not found or invalid.\n", args);
             } else {
+                (void)cli_refresh_images(&runtime, &image_cache);
                 show_current_page(lib, &runtime);
             }
             continue;
         }
 
         if (cmd_is(cmd, "toc", "t", NULL, NULL)) {
-            cli_reader_jump_special(lib, &runtime, "toc");
+            if (cli_reader_jump_special(lib, &runtime, "toc") == 0) {
+                (void)cli_refresh_images(&runtime, &image_cache);
+            }
             continue;
         }
 
         if (cmd_is(cmd, "index", "ix", NULL, NULL)) {
-            cli_reader_jump_special(lib, &runtime, "index");
+            if (cli_reader_jump_special(lib, &runtime, "index") == 0) {
+                (void)cli_refresh_images(&runtime, &image_cache);
+            }
             continue;
         }
 
         if (cmd_is(cmd, "links", "ln", NULL, NULL)) {
             cli_reader_open_link_picker(lib, &runtime);
+            (void)cli_refresh_images(&runtime, &image_cache);
+            continue;
+        }
+
+        if (cmd_is(cmd, "images", "img", NULL, NULL)) {
+            if (cli_refresh_images(&runtime, &image_cache) != 0) {
+                printf("Failed to collect images from current chapter.\n");
+            } else {
+                cli_show_images(&image_cache);
+            }
             continue;
         }
 
@@ -739,6 +941,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                              &runtime,
                                              source_chapter,
                                              links[n - 1].href) == 0) {
+                    (void)cli_refresh_images(&runtime, &image_cache);
                     show_current_page(lib, &runtime);
                     continue;
                 }

@@ -6,11 +6,18 @@
 #define MAX_CHAPTERS 2048
 #define EPUB_MAX_LINKS 512
 #define EPUB_LINK_LABEL_MAX 192
+#define EPUB_MAX_IMAGES 512
+#define EPUB_IMAGE_LABEL_MAX 192
 
 typedef struct {
     char label[EPUB_LINK_LABEL_MAX];
     char href[PATH_MAX_LEN];
 } EpubLink;
+
+typedef struct {
+    char label[EPUB_IMAGE_LABEL_MAX];
+    char path[PATH_MAX_LEN];
+} EpubImage;
 
 typedef struct {
     char title[TITLE_MAX];
@@ -40,6 +47,17 @@ int epub_extract_links(const char *epub_path,
                        size_t max_links,
                        size_t *link_count_out);
 
+int epub_extract_images(const char *epub_path,
+                        const char *chapter_path,
+                        EpubImage *images_out,
+                        size_t max_images,
+                        size_t *image_count_out);
+
+int epub_read_asset_bytes(const char *epub_path,
+                          const char *asset_path,
+                          unsigned char **data_out,
+                          size_t *size_out);
+
 int epub_resolve_href_target(const EpubBook *book,
                              const char *source_chapter_path,
                              const char *href,
@@ -64,5 +82,6 @@ int epub_offset_from_local_cfi(const char *epub_path,
                                size_t *char_offset_out);
 
 void epub_free_text(char *text);
+void epub_free_bytes(unsigned char *data);
 
 #endif

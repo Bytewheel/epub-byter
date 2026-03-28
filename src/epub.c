@@ -1088,6 +1088,11 @@ static int should_skip_tag(const char *name) {
     return 0;
 }
 
+static int resolve_internal_asset_path(const char *source_chapter_path,
+                                       const char *href,
+                                       char *path_out,
+                                       size_t path_out_size);
+
 static size_t element_step_for_node(const xmlNode *node) {
     size_t idx = 0;
     const xmlNode *cur;
@@ -1282,7 +1287,11 @@ static int append_normalized_text_mapped(CfiMapBuilder *b,
     return 0;
 }
 
-static int collect_text_from_node_mapped(xmlNode *node, CfiMapBuilder *b, int preserve_whitespace) {
+static int collect_text_from_node_mapped(xmlNode *node,
+                                         CfiMapBuilder *b,
+                                         int preserve_whitespace,
+                                         const char *chapter_path,
+                                         size_t *image_counter) {
     xmlNode *cur;
 
     for (cur = node; cur != NULL; cur = cur->next) {
@@ -1350,6 +1359,93 @@ static int collect_text_from_node_mapped(xmlNode *node, CfiMapBuilder *b, int pr
                 continue;
             }
 
+            if ((CASECMP(name, "img") == 0 || CASECMP(name, "image") == 0) &&
+                chapter_path != NULL && image_counter != NULL) {
+                xmlChar *src_attr = xmlGetProp(cur, BAD_CAST "src");
+                xmlChar *href_attr = xmlGetProp(cur, BAD_CAST "href");
+                xmlChar *xlink_href_attr = xmlGetNsProp(cur,
+                                                        BAD_CAST "href",
+                                                        BAD_CAST "http://www.w3.org/1999/xlink");
+                const char *raw_ref = NULL;
+                char resolved_path[PATH_MAX_LEN];
+                char marker[32];
+                size_t k;
+
+                if (src_attr != NULL) {
+                    raw_ref = (const char *)src_attr;
+                } else if (href_attr != NULL) {
+                    raw_ref = (const char *)href_attr;
+                } else if (xlink_href_attr != NULL) {
+                    raw_ref = (const char *)xlink_href_attr;
+                }
+
+                if (raw_ref != NULL &&
+                    resolve_internal_asset_path(chapter_path,
+                                                raw_ref,
+                                                resolved_path,
+                                                sizeof(resolved_path)) == 0) {
+                    (*image_counter)++;
+
+                    if (cfi_map_ensure_newline(b, (size_t)element_id) != 0) {
+                        if (src_attr != NULL) {
+                            xmlFree(src_attr);
+                        }
+                        if (href_attr != NULL) {
+                            xmlFree(href_attr);
+                        }
+                        if (xlink_href_attr != NULL) {
+                            xmlFree(xlink_href_attr);
+                        }
+                        cfi_map_pop_anchor(b);
+                        return -1;
+                    }
+
+                    snprintf(marker, sizeof(marker), "[IMG:%zu]", *image_counter);
+                    for (k = 0; marker[k] != '\0'; ++k) {
+                        if (cfi_map_append_char(b, marker[k], (size_t)element_id) != 0) {
+                            if (src_attr != NULL) {
+                                xmlFree(src_attr);
+                            }
+                            if (href_attr != NULL) {
+                                xmlFree(href_attr);
+                            }
+                            if (xlink_href_attr != NULL) {
+                                xmlFree(xlink_href_attr);
+                            }
+                            cfi_map_pop_anchor(b);
+                            return -1;
+                        }
+                    }
+
+                    if (cfi_map_ensure_newline(b, (size_t)element_id) != 0) {
+                        if (src_attr != NULL) {
+                            xmlFree(src_attr);
+                        }
+                        if (href_attr != NULL) {
+                            xmlFree(href_attr);
+                        }
+                        if (xlink_href_attr != NULL) {
+                            xmlFree(xlink_href_attr);
+                        }
+                        cfi_map_pop_anchor(b);
+                        return -1;
+                    }
+                }
+
+                if (src_attr != NULL) {
+                    xmlFree(src_attr);
+                }
+                if (href_attr != NULL) {
+                    xmlFree(href_attr);
+                }
+                if (xlink_href_attr != NULL) {
+                    xmlFree(xlink_href_attr);
+                }
+
+                cfi_map_pop_anchor(b);
+                continue;
+            }
+
             if (is_block_tag(name)) {
                 if (cfi_map_ensure_newline(b, (size_t)element_id) != 0) {
                     cfi_map_pop_anchor(b);
@@ -1357,7 +1453,11 @@ static int collect_text_from_node_mapped(xmlNode *node, CfiMapBuilder *b, int pr
                 }
             }
 
-            if (collect_text_from_node_mapped(cur->children, b, is_pre) != 0) {
+            if (collect_text_from_node_mapped(cur->children,
+                                              b,
+                                              is_pre,
+                                              chapter_path,
+                                              image_counter) != 0) {
                 cfi_map_pop_anchor(b);
                 return -1;
             }
@@ -1592,6 +1692,7 @@ static int build_chapter_text_map(const char *epub_path,
 
     {
         int body_id = cfi_map_register_path(&builder, "/4");
+        size_t image_counter = 0;
         if (body_id < 0) {
             goto cleanup;
         }
@@ -1604,7 +1705,11 @@ static int build_chapter_text_map(const char *epub_path,
             goto cleanup;
         }
 
-        if (collect_text_from_node_mapped(body, &builder, 0) != 0) {
+        if (collect_text_from_node_mapped(body,
+                                          &builder,
+                                          0,
+                                          chapter_path,
+                                          &image_counter) != 0) {
             cfi_map_pop_anchor(&builder);
             goto cleanup;
         }
@@ -1853,6 +1958,81 @@ static int append_link(EpubLink *links_out,
     return 0;
 }
 
+static const char *base_name_ptr(const char *path);
+
+static int append_image(EpubImage *images_out,
+                        size_t max_images,
+                        size_t *count_io,
+                        const char *path,
+                        const char *label) {
+    size_t i;
+
+    if (images_out == NULL || count_io == NULL || path == NULL || path[0] == '\0') {
+        return 0;
+    }
+
+    for (i = 0; i < *count_io; ++i) {
+        if (strcmp(images_out[i].path, path) == 0) {
+            return 0;
+        }
+    }
+
+    if (*count_io >= max_images) {
+        return 1;
+    }
+
+    copy_safe(images_out[*count_io].path, sizeof(images_out[*count_io].path), path);
+    if (label != NULL && label[0] != '\0') {
+        copy_safe(images_out[*count_io].label, sizeof(images_out[*count_io].label), label);
+    } else {
+        const char *base = base_name_ptr(path);
+        copy_safe(images_out[*count_io].label,
+                  sizeof(images_out[*count_io].label),
+                  base != NULL ? base : path);
+    }
+
+    (*count_io)++;
+    return 0;
+}
+
+static int resolve_internal_asset_path(const char *source_chapter_path,
+                                       const char *href,
+                                       char *path_out,
+                                       size_t path_out_size) {
+    char href_path[PATH_MAX_LEN];
+    char frag[PATH_MAX_LEN];
+    char base_dir[PATH_MAX_LEN];
+
+    if (path_out == NULL || path_out_size == 0) {
+        return -1;
+    }
+
+    path_out[0] = '\0';
+    if (source_chapter_path == NULL || href == NULL || href[0] == '\0') {
+        return -1;
+    }
+
+    if (is_external_href(href)) {
+        return -1;
+    }
+
+    split_href_parts(href, href_path, sizeof(href_path), frag, sizeof(frag));
+    decode_percent_inplace(href_path);
+
+    if (href_path[0] == '\0') {
+        return -1;
+    }
+
+    if (href_path[0] == '/') {
+        copy_safe(path_out, path_out_size, href_path + 1);
+    } else {
+        get_parent_dir(source_chapter_path, base_dir, sizeof(base_dir));
+        join_archive_path(base_dir, href_path, path_out, path_out_size);
+    }
+
+    return path_out[0] == '\0' ? -1 : 0;
+}
+
 static int collect_links_from_nodes(xmlNode *node,
                                     EpubLink *links_out,
                                     size_t max_links,
@@ -1886,6 +2066,108 @@ static int collect_links_from_nodes(xmlNode *node,
 
         if (cur->children != NULL) {
             int rc = collect_links_from_nodes(cur->children, links_out, max_links, count_io);
+            if (rc != 0) {
+                return rc;
+            }
+        }
+    }
+
+    return 0;
+}
+
+static int collect_images_from_nodes(xmlNode *node,
+                                     const char *source_chapter_path,
+                                     EpubImage *images_out,
+                                     size_t max_images,
+                                     size_t *count_io) {
+    xmlNode *cur;
+
+    for (cur = node; cur != NULL; cur = cur->next) {
+        if (cur->type == XML_ELEMENT_NODE &&
+            (xmlStrcasecmp(cur->name, BAD_CAST "img") == 0 ||
+             xmlStrcasecmp(cur->name, BAD_CAST "image") == 0)) {
+            xmlChar *src_attr = xmlGetProp(cur, BAD_CAST "src");
+            xmlChar *href_attr = xmlGetProp(cur, BAD_CAST "href");
+            xmlChar *xlink_href_attr = xmlGetNsProp(cur,
+                                                    BAD_CAST "href",
+                                                    BAD_CAST "http://www.w3.org/1999/xlink");
+            const char *raw_ref = NULL;
+            xmlChar *alt_attr;
+            xmlChar *title_attr;
+            char label[EPUB_IMAGE_LABEL_MAX];
+            char resolved_path[PATH_MAX_LEN];
+
+            if (src_attr != NULL) {
+                raw_ref = (const char *)src_attr;
+            } else if (href_attr != NULL) {
+                raw_ref = (const char *)href_attr;
+            } else if (xlink_href_attr != NULL) {
+                raw_ref = (const char *)xlink_href_attr;
+            }
+
+            alt_attr = xmlGetProp(cur, BAD_CAST "alt");
+            title_attr = xmlGetProp(cur, BAD_CAST "title");
+
+            label[0] = '\0';
+            if (alt_attr != NULL && ((const char *)alt_attr)[0] != '\0') {
+                copy_safe(label, sizeof(label), (const char *)alt_attr);
+            } else if (title_attr != NULL && ((const char *)title_attr)[0] != '\0') {
+                copy_safe(label, sizeof(label), (const char *)title_attr);
+            }
+            trim_and_collapse_spaces(label);
+
+            if (raw_ref != NULL &&
+                resolve_internal_asset_path(source_chapter_path,
+                                            raw_ref,
+                                            resolved_path,
+                                            sizeof(resolved_path)) == 0) {
+                if (append_image(images_out,
+                                 max_images,
+                                 count_io,
+                                 resolved_path,
+                                 label) != 0) {
+                    if (src_attr != NULL) {
+                        xmlFree(src_attr);
+                    }
+                    if (href_attr != NULL) {
+                        xmlFree(href_attr);
+                    }
+                    if (xlink_href_attr != NULL) {
+                        xmlFree(xlink_href_attr);
+                    }
+                    if (alt_attr != NULL) {
+                        xmlFree(alt_attr);
+                    }
+                    if (title_attr != NULL) {
+                        xmlFree(title_attr);
+                    }
+                    return 1;
+                }
+            }
+
+            if (src_attr != NULL) {
+                xmlFree(src_attr);
+            }
+            if (href_attr != NULL) {
+                xmlFree(href_attr);
+            }
+            if (xlink_href_attr != NULL) {
+                xmlFree(xlink_href_attr);
+            }
+            if (alt_attr != NULL) {
+                xmlFree(alt_attr);
+            }
+            if (title_attr != NULL) {
+                xmlFree(title_attr);
+            }
+        }
+
+        if (cur->children != NULL) {
+            int rc = collect_images_from_nodes(cur->children,
+                                               source_chapter_path,
+                                               images_out,
+                                               max_images,
+                                               count_io);
             if (rc != 0) {
                 return rc;
             }
@@ -2407,10 +2689,10 @@ int epub_offset_from_local_cfi(const char *epub_path,
 }
 
 int epub_extract_links(const char *epub_path,
-                       const char *chapter_path,
-                       EpubLink *links_out,
-                       size_t max_links,
-                       size_t *link_count_out) {
+                        const char *chapter_path,
+                        EpubLink *links_out,
+                        size_t max_links,
+                        size_t *link_count_out) {
     xmlDocPtr doc = NULL;
     xmlNode *root;
     xmlNode *body;
@@ -2447,6 +2729,93 @@ int epub_extract_links(const char *epub_path,
     }
 
     *link_count_out = count;
+    return 0;
+}
+
+int epub_extract_images(const char *epub_path,
+                        const char *chapter_path,
+                        EpubImage *images_out,
+                        size_t max_images,
+                        size_t *image_count_out) {
+    xmlDocPtr doc = NULL;
+    xmlNode *root;
+    xmlNode *body;
+    size_t count = 0;
+    int rc;
+
+    if (image_count_out == NULL || max_images == 0 || images_out == NULL || epub_path == NULL ||
+        chapter_path == NULL) {
+        return -1;
+    }
+
+    *image_count_out = 0;
+
+    if (load_chapter_document(epub_path, chapter_path, &doc) != 0) {
+        return -1;
+    }
+
+    root = xmlDocGetRootElement(doc);
+    body = find_first_element(root, "body");
+    if (body == NULL) {
+        body = root;
+    }
+
+    if (body == NULL) {
+        xmlFreeDoc(doc);
+        return -1;
+    }
+
+    rc = collect_images_from_nodes(body, chapter_path, images_out, max_images, &count);
+    xmlFreeDoc(doc);
+
+    if (rc < 0) {
+        return -1;
+    }
+
+    *image_count_out = count;
+    return 0;
+}
+
+int epub_read_asset_bytes(const char *epub_path,
+                          const char *asset_path,
+                          unsigned char **data_out,
+                          size_t *size_out) {
+    int zip_error = 0;
+    zip_t *archive;
+    char *buffer = NULL;
+    size_t size = 0;
+    int rc;
+
+    if (epub_path == NULL || asset_path == NULL || data_out == NULL) {
+        return -1;
+    }
+
+    *data_out = NULL;
+    if (size_out != NULL) {
+        *size_out = 0;
+    }
+
+    archive = zip_open(epub_path, ZIP_RDONLY, &zip_error);
+    if (archive == NULL) {
+        return -1;
+    }
+
+    rc = read_zip_entry(archive, asset_path, &buffer, &size);
+    if (rc != 0 && asset_path[0] == '/') {
+        rc = read_zip_entry(archive, asset_path + 1, &buffer, &size);
+    }
+
+    zip_close(archive);
+
+    if (rc != 0 || buffer == NULL) {
+        free(buffer);
+        return -1;
+    }
+
+    *data_out = (unsigned char *)buffer;
+    if (size_out != NULL) {
+        *size_out = size;
+    }
     return 0;
 }
 
@@ -2578,4 +2947,8 @@ int epub_find_special_chapter(const char *epub_path,
 
 void epub_free_text(char *text) {
     free(text);
+}
+
+void epub_free_bytes(unsigned char *data) {
+    free(data);
 }

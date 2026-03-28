@@ -825,6 +825,37 @@ int reader_runtime_collect_links(const ReaderRuntime *runtime,
                               count_out);
 }
 
+int reader_runtime_collect_images(const ReaderRuntime *runtime,
+                                  EpubImage *images_out,
+                                  size_t max_images,
+                                  size_t *count_out) {
+    if (runtime == NULL || runtime->book == NULL || count_out == NULL || images_out == NULL ||
+        max_images == 0) {
+        return -1;
+    }
+
+    if (runtime->pos.chapter >= runtime->epub.chapter_count) {
+        return -1;
+    }
+
+    return epub_extract_images(runtime->book->path,
+                               runtime->epub.chapter_paths[runtime->pos.chapter],
+                               images_out,
+                               max_images,
+                               count_out);
+}
+
+int reader_runtime_read_image_bytes(const ReaderRuntime *runtime,
+                                    const char *image_path,
+                                    unsigned char **data_out,
+                                    size_t *size_out) {
+    if (runtime == NULL || runtime->book == NULL || image_path == NULL || data_out == NULL) {
+        return -1;
+    }
+
+    return epub_read_asset_bytes(runtime->book->path, image_path, data_out, size_out);
+}
+
 int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name) {
     char cfi[CFI_MAX];
 

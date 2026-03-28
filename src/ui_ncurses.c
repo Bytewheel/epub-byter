@@ -17,6 +17,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+#include <sixel.h>
+#endif
+
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
@@ -35,7 +39,8 @@ typedef enum {
     SCREEN_READER = 1,
     SCREEN_PROMPT = 2,
     SCREEN_FILE_PICKER = 3,
-    SCREEN_LINK_PICKER = 4
+    SCREEN_LINK_PICKER = 4,
+    SCREEN_IMAGE_PICKER = 5
 } ScreenMode;
 
 typedef struct {
@@ -63,13 +68,164 @@ typedef struct {
     int link_selected;
     int link_scroll;
     char link_source_chapter[PATH_MAX_LEN];
+
+    EpubImage image_entries[EPUB_MAX_IMAGES];
+    size_t image_count;
+    int image_selected;
+    int image_scroll;
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    int sixel_enabled;
+#endif
 } NcursesState;
+
+typedef struct {
+    const EpubImage *img;
+    int row;
+    int width_px;
+    int height_px;
+} PendingInlineImage;
 
 enum {
     PROMPT_ADD_BOOK = 1,
     PROMPT_BOOKMARK_NAME = 2,
     PROMPT_JUMP_BOOKMARK = 3
 };
+
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+static int sixel_draw_file(const char *path, int width_px, int height_px) {
+    sixel_encoder_t *encoder = NULL;
+    SIXELSTATUS st;
+    char width_opt[32];
+    char height_opt[32];
+
+    if (path == NULL || path[0] == '\0') {
+        return -1;
+    }
+
+    st = sixel_encoder_new(&encoder, NULL);
+    if (SIXEL_FAILED(st) || encoder == NULL) {
+        return -1;
+    }
+
+    snprintf(width_opt, sizeof(width_opt), "%d", width_px > 0 ? width_px : 480);
+    snprintf(height_opt, sizeof(height_opt), "%d", height_px > 0 ? height_px : 320);
+    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_WIDTH, width_opt);
+    (void)sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_HEIGHT, height_opt);
+
+    st = sixel_encoder_setopt(encoder, SIXEL_OPTFLAG_OUTPUT, "-");
+    if (SIXEL_FAILED(st)) {
+        sixel_encoder_unref(encoder);
+        return -1;
+    }
+
+    st = sixel_encoder_encode(encoder, path);
+    sixel_encoder_unref(encoder);
+    if (SIXEL_FAILED(st)) {
+        return -1;
+    }
+
+    fflush(stdout);
+    return 0;
+}
+
+static int sixel_draw_temp_image(const ReaderRuntime *runtime,
+                                 const EpubImage *img,
+                                 int width_px,
+                                 int height_px) {
+    unsigned char *data = NULL;
+    size_t data_size = 0;
+    char tmp_path[PATH_MAX];
+    int fd;
+    FILE *fp;
+    int rc = -1;
+
+    if (runtime == NULL || runtime->book == NULL || img == NULL) {
+        return -1;
+    }
+
+    if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) != 0 || data == NULL ||
+        data_size == 0) {
+        epub_free_bytes(data);
+        return -1;
+    }
+
+    strncpy(tmp_path, "/tmp/bytewheel_inline_img_XXXXXX", sizeof(tmp_path) - 1);
+    tmp_path[sizeof(tmp_path) - 1] = '\0';
+    fd = mkstemp(tmp_path);
+    if (fd < 0) {
+        epub_free_bytes(data);
+        return -1;
+    }
+
+    fp = fdopen(fd, "wb");
+    if (fp == NULL) {
+        close(fd);
+        unlink(tmp_path);
+        epub_free_bytes(data);
+        return -1;
+    }
+
+    if (fwrite(data, 1, data_size, fp) == data_size) {
+        fclose(fp);
+        rc = sixel_draw_file(tmp_path, width_px, height_px);
+    } else {
+        fclose(fp);
+    }
+
+    unlink(tmp_path);
+    epub_free_bytes(data);
+    return rc;
+}
+
+static int sixel_draw_at_cursor(const ReaderRuntime *runtime,
+                                const EpubImage *img,
+                                int row,
+                                int col,
+                                int width_px,
+                                int height_px) {
+    int rc;
+
+    if (runtime == NULL || img == NULL || row < 0 || col < 0) {
+        return -1;
+    }
+
+    printf("\x1b" "7\x1b[%d;%dH", row + 1, col + 1);
+    fflush(stdout);
+    rc = sixel_draw_temp_image(runtime, img, width_px, height_px);
+    printf("\x1b" "8");
+    fflush(stdout);
+    return rc;
+}
+#endif
+
+static int parse_image_marker_index(const char *line_text, size_t *index_out) {
+    const char *start;
+    const char *end;
+    char *parse_end = NULL;
+    unsigned long n;
+
+    if (line_text == NULL || index_out == NULL) {
+        return -1;
+    }
+
+    if (strncmp(line_text, "[IMG:", 5) != 0) {
+        return -1;
+    }
+
+    start = line_text + 5;
+    end = strchr(start, ']');
+    if (end == NULL || end == start) {
+        return -1;
+    }
+
+    n = strtoul(start, &parse_end, 10);
+    if (parse_end != end || n == 0) {
+        return -1;
+    }
+
+    *index_out = (size_t)(n - 1);
+    return 0;
+}
 
 static void set_status(NcursesState *st, const char *msg) {
     if (st == NULL || msg == NULL) {
@@ -450,6 +606,26 @@ static void reader_view_dims(int rows,
     *max_cols_out = width;
 }
 
+static int inline_image_cell_rows(int rows) {
+    int body_rows;
+    int image_rows;
+
+    if (rows < 8) {
+        return 3;
+    }
+
+    body_rows = rows - 5;
+    image_rows = body_rows / 3;
+    if (image_rows < 3) {
+        image_rows = 3;
+    }
+    if (image_rows > 10) {
+        image_rows = 10;
+    }
+
+    return image_rows;
+}
+
 static int render_reader_page(NcursesState *st) {
     int rows;
     int cols;
@@ -463,6 +639,8 @@ static int render_reader_page(NcursesState *st) {
     PageLayout layout;
     size_t i;
     int y;
+    PendingInlineImage pending_images[64];
+    size_t pending_count = 0;
 
     getmaxyx(stdscr, rows, cols);
     erase();
@@ -526,26 +704,75 @@ static int render_reader_page(NcursesState *st) {
         return -1;
     }
 
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
     mvprintw(0,
              0,
-             "%s | Chapter %zu/%zu | Page %zu/%zu",
+             "%s | Chapter %zu/%zu | Page %zu/%zu | SIXEL:%s",
+             st->runtime.book->title,
+             st->runtime.pos.chapter + 1,
+             st->runtime.epub.chapter_count,
+             page_idx + 1,
+             page_count,
+             st->sixel_enabled ? "on" : "off");
+#else
+    mvprintw(0,
+             0,
+             "%s | Chapter %zu/%zu | Page %zu/%zu | SIXEL:off",
              st->runtime.book->title,
              st->runtime.pos.chapter + 1,
              st->runtime.epub.chapter_count,
              page_idx + 1,
              page_count);
+#endif
     mvprintw(1,
              0,
-             "Left/Right: page  Up/Down: chapter  l: links  t: TOC  i: index");
+             "Left/Right: page  Up/Down: chapter  l: links  v: images  t: TOC  i: index");
     mvprintw(2,
              0,
              "b: bookmark  j: jump mark  m: list marks  Esc: back  q: quit");
 
     y = 4;
     for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
+        const char *line_text = layout.lines[i];
+        size_t image_index = 0;
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+        if (parse_image_marker_index(line_text, &image_index) == 0) {
+            if (image_index < st->image_count) {
+                const EpubImage *img = &st->image_entries[image_index];
+                int image_cell_rows = inline_image_cell_rows(rows);
+                int width_px = (cols > 20 ? cols - 2 : cols) * 8;
+                int height_px = image_cell_rows * 16;
+
+                move(y, 0);
+                clrtoeol();
+                mvprintw(y,
+                         0,
+                         "[Image %zu] %s",
+                         image_index + 1,
+                         img->label[0] != '\0' ? img->label : img->path);
+                if (st->sixel_enabled && pending_count < (sizeof(pending_images) / sizeof(pending_images[0]))) {
+                    pending_images[pending_count].img = img;
+                    pending_images[pending_count].row = y + 1;
+                    pending_images[pending_count].width_px = width_px;
+                    pending_images[pending_count].height_px = height_px;
+                    pending_count++;
+                }
+                y += (1 + image_cell_rows);
+                if (y >= rows - 1) {
+                    break;
+                }
+            } else {
+                move(y, 0);
+                clrtoeol();
+                mvprintw(y, 0, "[Image %zu unavailable]", image_index + 1);
+                y++;
+            }
+            continue;
+        }
+#endif
         move(y, 0);
         clrtoeol();
-        mvaddstr(y, 0, layout.lines[i]);
+        mvaddstr(y, 0, line_text);
         y++;
     }
 
@@ -554,6 +781,23 @@ static int render_reader_page(NcursesState *st) {
 
     draw_status(st, rows, cols);
     refresh();
+
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    if (st->sixel_enabled) {
+        for (i = 0; i < pending_count; ++i) {
+            if (pending_images[i].row >= rows - 1) {
+                continue;
+            }
+            (void)sixel_draw_at_cursor(&st->runtime,
+                                       pending_images[i].img,
+                                       pending_images[i].row,
+                                       0,
+                                       pending_images[i].width_px,
+                                       pending_images[i].height_px);
+        }
+    }
+#endif
+
     return 0;
 }
 
@@ -693,7 +937,7 @@ static void render_link_picker(NcursesState *st) {
     erase();
 
     mvprintw(0, 0, "ByteWheel ncurses | Hyperlink Picker");
-    mvprintw(1, 0, "Up/Down select  Enter open  Esc close  t TOC  i Index");
+    mvprintw(1, 0, "Up/Down select  Enter open  Esc close  t TOC  i Index  v images");
 
     list_rows = rows - 4;
     if (list_rows < 1) {
@@ -740,6 +984,112 @@ static void render_link_picker(NcursesState *st) {
     refresh();
 }
 
+static int open_image_picker(NcursesState *st) {
+    size_t count = 0;
+
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    if (reader_runtime_collect_images(&st->runtime,
+                                      st->image_entries,
+                                      EPUB_MAX_IMAGES,
+                                      &count) != 0) {
+        set_status(st, "Failed to collect images");
+        return -1;
+    }
+
+    if (count == 0) {
+        set_status(st, "No images in this chapter");
+        return 0;
+    }
+
+    st->image_count = count;
+    st->image_selected = 0;
+    st->image_scroll = 0;
+    st->mode = SCREEN_IMAGE_PICKER;
+    return 1;
+}
+
+static void render_image_picker(NcursesState *st) {
+    int rows;
+    int cols;
+    int list_rows;
+    int i;
+    int start;
+    int name_cols;
+
+    getmaxyx(stdscr, rows, cols);
+    erase();
+
+    mvprintw(0, 0, "ByteWheel ncurses | Image Picker");
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    mvprintw(1, 0, "Up/Down select  Enter view image  Esc close");
+#else
+    mvprintw(1, 0, "Up/Down select  Enter unavailable (build with SIXEL)  Esc close");
+#endif
+
+    list_rows = rows - 4;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    name_cols = cols - 8;
+    if (name_cols < 8) {
+        name_cols = 8;
+    }
+
+    if (st->image_count == 0) {
+        mvprintw(3, 0, "No images in this chapter.");
+    } else {
+        if (st->image_selected < st->image_scroll) {
+            st->image_scroll = st->image_selected;
+        }
+        if (st->image_selected >= st->image_scroll + list_rows) {
+            st->image_scroll = st->image_selected - list_rows + 1;
+        }
+        if (st->image_scroll < 0) {
+            st->image_scroll = 0;
+        }
+
+        start = st->image_scroll;
+        for (i = 0; i < list_rows && (size_t)(start + i) < st->image_count; ++i) {
+            int idx = start + i;
+            const EpubImage *e = &st->image_entries[idx];
+            const char *label = e->label[0] != '\0' ? e->label : e->path;
+
+            if (idx == st->image_selected) {
+                attron(A_REVERSE);
+            }
+
+            mvprintw(3 + i, 0, "%3d) %-*.*s", idx + 1, name_cols, name_cols, label);
+
+            if (idx == st->image_selected) {
+                attroff(A_REVERSE);
+            }
+        }
+    }
+
+    draw_status(st, rows, cols);
+    refresh();
+}
+
+static void refresh_chapter_images(NcursesState *st) {
+    size_t count = 0;
+
+    if (st == NULL || !st->has_runtime) {
+        return;
+    }
+
+    st->image_count = 0;
+    if (reader_runtime_collect_images(&st->runtime,
+                                      st->image_entries,
+                                      EPUB_MAX_IMAGES,
+                                      &count) == 0) {
+        st->image_count = count;
+    }
+}
+
 static void open_toc_or_index(NcursesState *st, const char *kind) {
     if (reader_runtime_open_special(st->lib, &st->runtime, kind) != 0) {
         if (strcmp(kind, "toc") == 0) {
@@ -752,6 +1102,7 @@ static void open_toc_or_index(NcursesState *st, const char *kind) {
 
     st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
     st->mode = SCREEN_READER;
+    refresh_chapter_images(st);
     if (strcmp(kind, "toc") == 0) {
         set_status(st, "Opened table of contents");
     } else {
@@ -931,6 +1282,7 @@ static void handle_library_input(NcursesState *st, int ch, int *running) {
 
         st->has_runtime = 1;
         st->mode = SCREEN_READER;
+        refresh_chapter_images(st);
         set_status(st, "Opened book");
         return;
     }
@@ -959,17 +1311,19 @@ static void handle_reader_input(NcursesState *st, int ch) {
         return;
     }
 
-        if (ch == KEY_DOWN) {
-            size_t chapter = st->runtime.pos.chapter + 1;
-            if (chapter < st->runtime.epub.chapter_count) {
-                if (reader_runtime_goto_chapter(st->lib, &st->runtime, chapter) != 0) {
-                    set_status(st, "Failed to jump chapter");
-                } else {
-                    st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
-                }
-            }
-            return;
+    if (ch == KEY_DOWN) {
+        size_t chapter = st->runtime.pos.chapter + 1;
+        if (chapter < st->runtime.epub.chapter_count) {
+        if (reader_runtime_goto_chapter(st->lib, &st->runtime, chapter) != 0) {
+            set_status(st, "Failed to jump chapter");
+        } else {
+            st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+            refresh_chapter_images(st);
+            st->image_scroll = 0;
         }
+        }
+        return;
+    }
 
     if (ch == KEY_UP) {
         if (st->runtime.pos.chapter > 0) {
@@ -979,6 +1333,8 @@ static void handle_reader_input(NcursesState *st, int ch) {
                 set_status(st, "Failed to jump chapter");
             } else {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+                refresh_chapter_images(st);
+                st->image_scroll = 0;
             }
         }
         return;
@@ -1004,21 +1360,29 @@ static void handle_reader_input(NcursesState *st, int ch) {
         }
 
         if (ch == KEY_RIGHT) {
+            size_t chapter_before = st->runtime.pos.chapter;
             int rc = reader_runtime_next_layout(st->lib, &st->runtime, max_lines, max_cols);
             if (rc == 1) {
                 set_status(st, "End of book");
             } else if (rc != 0) {
                 set_status(st, "Failed to move next");
             }
+            if (chapter_before != st->runtime.pos.chapter) {
+                refresh_chapter_images(st);
+            }
             return;
         }
 
         if (ch == KEY_LEFT) {
+            size_t chapter_before = st->runtime.pos.chapter;
             int rc = reader_runtime_prev_layout(st->lib, &st->runtime, max_lines, max_cols);
             if (rc == 1) {
                 set_status(st, "At beginning");
             } else if (rc != 0) {
                 set_status(st, "Failed to move prev");
+            }
+            if (chapter_before != st->runtime.pos.chapter) {
+                refresh_chapter_images(st);
             }
             return;
         }
@@ -1054,6 +1418,11 @@ static void handle_reader_input(NcursesState *st, int ch) {
         return;
     }
 
+    if (ch == 'v' || ch == 'V') {
+        open_image_picker(st);
+        return;
+    }
+
     if (ch == 't' || ch == 'T') {
         open_toc_or_index(st, "toc");
         return;
@@ -1063,6 +1432,7 @@ static void handle_reader_input(NcursesState *st, int ch) {
         open_toc_or_index(st, "index");
         return;
     }
+
 }
 
 static void handle_prompt_input(NcursesState *st, int ch) {
@@ -1237,9 +1607,97 @@ static void handle_link_picker_input(NcursesState *st, int ch) {
 
         st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
         st->mode = SCREEN_READER;
+        refresh_chapter_images(st);
         set_status(st, "Opened link target");
         return;
     }
+}
+
+static void handle_image_picker_input(NcursesState *st, int ch) {
+    if (ch == 27) {
+        st->mode = SCREEN_READER;
+        return;
+    }
+
+    if (ch == KEY_UP) {
+        if (st->image_selected > 0) {
+            st->image_selected--;
+        }
+        return;
+    }
+
+    if (ch == KEY_DOWN) {
+        if ((size_t)(st->image_selected + 1) < st->image_count) {
+            st->image_selected++;
+        }
+        return;
+    }
+
+    if (ch == 10 || ch == KEY_ENTER) {
+        if (st->image_count == 0 || st->image_selected < 0 ||
+            (size_t)st->image_selected >= st->image_count) {
+            set_status(st, "No image selected");
+            return;
+        }
+
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+        {
+            const EpubImage *img = &st->image_entries[st->image_selected];
+            int rows;
+            int cols;
+            int width_px;
+            int height_px;
+
+            if (!st->sixel_enabled) {
+                set_status(st, "Sixel disabled via BYTEWHEEL_TUI_SIXEL=0");
+                return;
+            }
+
+            getmaxyx(stdscr, rows, cols);
+            width_px = (cols > 20 ? cols - 2 : cols) * 8;
+            height_px = (rows > 12 ? rows - 8 : rows) * 16;
+
+            def_prog_mode();
+            endwin();
+            printf("\x1b[2J\x1b[H");
+            printf("Image: %s\n", img->label[0] != '\0' ? img->label : img->path);
+            printf("Press Enter to return...\n");
+            printf("\x1b[3;1H");
+            fflush(stdout);
+
+            if (sixel_draw_temp_image(&st->runtime, img, width_px, height_px) != 0) {
+                printf("\n[Sixel render failed]\n");
+            }
+
+            (void)getchar();
+
+            reset_prog_mode();
+            refresh();
+            clear();
+            set_status(st, "Rendered image");
+        }
+#else
+        set_status(st, "Rebuild with -DBYTEWHEEL_ENABLE_SIXEL=ON");
+#endif
+        return;
+    }
+}
+
+static void init_sixel_settings(NcursesState *st) {
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    const char *env;
+    if (st == NULL) {
+        return;
+    }
+    st->sixel_enabled = 1;
+    env = getenv("BYTEWHEEL_TUI_SIXEL");
+    if (env != NULL &&
+        (strcmp(env, "0") == 0 || strcasecmp(env, "off") == 0 || strcasecmp(env, "false") == 0)) {
+        st->sixel_enabled = 0;
+    }
+#else
+    (void)st;
+#endif
 }
 
 int ui_ncurses_run(Library *lib) {
@@ -1255,6 +1713,7 @@ int ui_ncurses_run(Library *lib) {
     memset(&st, 0, sizeof(st));
     st.lib = lib;
     st.mode = SCREEN_LIBRARY;
+    init_sixel_settings(&st);
 
     home = getenv("HOME");
     if (home != NULL && home[0] != '\0') {
@@ -1270,7 +1729,7 @@ int ui_ncurses_run(Library *lib) {
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
-    timeout(100);
+    timeout(-1);
 
     while (running) {
         int ch;
@@ -1283,6 +1742,8 @@ int ui_ncurses_run(Library *lib) {
             render_file_picker(&st);
         } else if (st.mode == SCREEN_LINK_PICKER) {
             render_link_picker(&st);
+        } else if (st.mode == SCREEN_IMAGE_PICKER) {
+            render_image_picker(&st);
         } else {
             render_prompt(&st);
         }
@@ -1305,6 +1766,8 @@ int ui_ncurses_run(Library *lib) {
             handle_file_picker_input(&st, ch);
         } else if (st.mode == SCREEN_LINK_PICKER) {
             handle_link_picker_input(&st, ch);
+        } else if (st.mode == SCREEN_IMAGE_PICKER) {
+            handle_image_picker_input(&st, ch);
         } else {
             handle_prompt_input(&st, ch);
         }

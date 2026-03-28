@@ -61,6 +61,16 @@ int reader_runtime_collect_links(const ReaderRuntime *runtime,
                                  size_t max_links,
                                  size_t *count_out);
 
+int reader_runtime_collect_images(const ReaderRuntime *runtime,
+                                  EpubImage *images_out,
+                                  size_t max_images,
+                                  size_t *count_out);
+
+int reader_runtime_read_image_bytes(const ReaderRuntime *runtime,
+                                    const char *image_path,
+                                    unsigned char **data_out,
+                                    size_t *size_out);
+
 int reader_runtime_add_bookmark(Library *lib, const ReaderRuntime *runtime, const char *name);
 int reader_runtime_jump_bookmark(Library *lib, ReaderRuntime *runtime, const char *name);
 

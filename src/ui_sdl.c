@@ -24,6 +24,16 @@
 #define PATH_SEP_STR "/"
 #endif
 
+#if defined(__has_include)
+#if __has_include(<SDL2/SDL_image.h>)
+#include <SDL2/SDL_image.h>
+#elif __has_include(<SDL_image.h>)
+#include <SDL_image.h>
+#endif
+#else
+#include <SDL2/SDL_image.h>
+#endif
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +54,9 @@ typedef enum {
     GUI_READER = 1,
     GUI_PROMPT = 2,
     GUI_FILE_PICKER = 3,
-    GUI_LINK_PICKER = 4
+    GUI_LINK_PICKER = 4,
+    GUI_IMAGE_PICKER = 5,
+    GUI_IMAGE_VIEW = 6
 } GuiScreen;
 
 typedef enum {
@@ -128,6 +140,15 @@ typedef struct {
     int link_selected;
     int link_scroll;
     char link_source_chapter[PATH_MAX_LEN];
+
+    EpubImage image_entries[EPUB_MAX_IMAGES];
+    size_t image_count;
+    int image_selected;
+    int image_scroll;
+    SDL_Texture *image_texture;
+    int image_texture_w;
+    int image_texture_h;
+    char image_label[EPUB_IMAGE_LABEL_MAX];
 
     ThemeMode theme_mode;
     ThemeMode theme_resolved;
@@ -735,6 +756,8 @@ static void reader_clear_cache(GuiState *st) {
     st->chapter_cache_valid = 0;
 }
 
+static int open_image_view(GuiState *st, int idx);
+
 static int reader_ensure_cache(GuiState *st) {
     if (st == NULL || !st->has_runtime) {
         return -1;
@@ -759,6 +782,18 @@ static int reader_ensure_cache(GuiState *st) {
     if (st->runtime.pos.char_offset > st->chapter_text_len) {
         st->runtime.pos.char_offset = st->chapter_text_len;
         reader_runtime_save_position(st->lib, &st->runtime);
+    }
+
+    {
+        size_t count = 0;
+        if (reader_runtime_collect_images(&st->runtime,
+                                          st->image_entries,
+                                          EPUB_MAX_IMAGES,
+                                          &count) == 0) {
+            st->image_count = count;
+        } else {
+            st->image_count = 0;
+        }
     }
 
     return 0;
@@ -1282,7 +1317,7 @@ static void render_reader(GuiState *st) {
               st->theme.soft,
               24,
               84,
-              "Left/Right page | Up/Down chapter | L links | T TOC | I index | B/J/M marks | Esc library");
+              "Left/Right page | Up/Down chapter | L links | V images | T TOC | I index | B/J/M marks | Esc library");
 
     page.x = 18;
     page.y = 112;
@@ -1291,12 +1326,25 @@ static void render_reader(GuiState *st) {
     rounded_box(st->renderer, page, 18, st->theme.panel, st->theme.panel_border, 1);
 
     for (i = 0; i < (int)layout.line_count && i < max_draw_lines; ++i) {
-        draw_text(st->renderer,
-                  st->font_main,
-                  st->theme.ink,
-                  34,
-                  128 + i * line_h,
-                  layout.lines[(size_t)i]);
+        const char *line = layout.lines[(size_t)i];
+        if (line != NULL && strncmp(line, "[IMG:", 5) == 0) {
+            const char *close = strchr(line, ']');
+            if (close != NULL) {
+                unsigned long n = strtoul(line + 5, NULL, 10);
+                if (n >= 1 && n <= st->image_count) {
+                    const EpubImage *img = &st->image_entries[n - 1];
+                    char marker[EPUB_IMAGE_LABEL_MAX + 32];
+                    snprintf(marker,
+                             sizeof(marker),
+                             "[Image %lu] %s",
+                             n,
+                             img->label[0] != '\0' ? img->label : img->path);
+                    draw_text(st->renderer, st->font_main, st->theme.accent, 34, 128 + i * line_h, marker);
+                    continue;
+                }
+            }
+        }
+        draw_text(st->renderer, st->font_main, st->theme.ink, 34, 128 + i * line_h, line);
     }
 
     pagination_free(&layout);
@@ -1410,6 +1458,101 @@ static int open_link_picker(GuiState *st) {
     return 0;
 }
 
+static void clear_image_texture(GuiState *st) {
+    if (st == NULL) {
+        return;
+    }
+
+    if (st->image_texture != NULL) {
+        SDL_DestroyTexture(st->image_texture);
+        st->image_texture = NULL;
+    }
+
+    st->image_texture_w = 0;
+    st->image_texture_h = 0;
+    st->image_label[0] = '\0';
+}
+
+static void maybe_open_inline_image_view(GuiState *st) {
+    if (st == NULL || !st->has_runtime || st->image_count == 0) {
+        return;
+    }
+
+    if (open_image_view(st, 0) == 0) {
+        st->image_selected = 0;
+    }
+}
+
+static int open_image_picker(GuiState *st) {
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    if (st->image_count == 0) {
+        set_status(st, "No images in this chapter");
+        return 0;
+    }
+
+    st->image_selected = 0;
+    st->image_scroll = 0;
+    st->screen = GUI_IMAGE_PICKER;
+    return 0;
+}
+
+static int open_image_view(GuiState *st, int idx) {
+    const EpubImage *img;
+    unsigned char *bytes = NULL;
+    size_t size = 0;
+    SDL_RWops *rw;
+    SDL_Surface *surface;
+
+    if (st == NULL || idx < 0 || (size_t)idx >= st->image_count) {
+        return -1;
+    }
+
+    img = &st->image_entries[(size_t)idx];
+    if (reader_runtime_read_image_bytes(&st->runtime, img->path, &bytes, &size) != 0 || bytes == NULL ||
+        size == 0) {
+        epub_free_bytes(bytes);
+        set_status(st, "Failed to load image bytes");
+        return -1;
+    }
+
+    rw = SDL_RWFromMem(bytes, (int)size);
+    if (rw == NULL) {
+        epub_free_bytes(bytes);
+        set_status(st, "Failed to decode image");
+        return -1;
+    }
+
+    surface = IMG_Load_RW(rw, 0);
+    if (surface == NULL) {
+        SDL_RWclose(rw);
+        epub_free_bytes(bytes);
+        set_status(st, "Unsupported image format");
+        return -1;
+    }
+
+    clear_image_texture(st);
+    st->image_texture = SDL_CreateTextureFromSurface(st->renderer, surface);
+    st->image_texture_w = surface->w;
+    st->image_texture_h = surface->h;
+    copy_safe(st->image_label,
+              sizeof(st->image_label),
+              img->label[0] != '\0' ? img->label : img->path);
+    SDL_FreeSurface(surface);
+    SDL_RWclose(rw);
+    epub_free_bytes(bytes);
+
+    if (st->image_texture == NULL) {
+        set_status(st, "Failed to create image texture");
+        return -1;
+    }
+
+    st->screen = GUI_IMAGE_VIEW;
+    return 0;
+}
+
 static void render_link_picker(GuiState *st) {
     int i;
     int row_h;
@@ -1425,7 +1568,7 @@ static void render_link_picker(GuiState *st) {
               st->theme.soft,
               26,
               58,
-              "Up/Down select | Enter open link | Esc close | T TOC | I Index");
+              "Up/Down select | Enter open link | Esc close | T TOC | I Index | V images");
 
     panel.x = 18;
     panel.y = 92;
@@ -1475,6 +1618,129 @@ static void render_link_picker(GuiState *st) {
     render_status_bar(st);
 }
 
+static void render_image_picker(GuiState *st) {
+    int i;
+    int row_h;
+    int visible;
+    int start;
+    Rect panel;
+
+    draw_gradient_bg(st);
+
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Image Picker");
+    draw_text(st->renderer,
+              st->font_small,
+              st->theme.soft,
+              26,
+              58,
+              "Up/Down select | Enter view image | Esc close");
+
+    panel.x = 18;
+    panel.y = 92;
+    panel.w = st->win_w - 36;
+    panel.h = st->win_h - 140;
+    rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
+
+    if (st->image_count == 0) {
+        draw_text(st->renderer, st->font_main, st->theme.ink, 36, 140, "No images in this chapter.");
+        render_status_bar(st);
+        return;
+    }
+
+    row_h = 44;
+    visible = (st->win_h - 206) / row_h;
+    if (visible < 1) {
+        visible = 1;
+    }
+
+    if (st->image_selected < st->image_scroll) {
+        st->image_scroll = st->image_selected;
+    }
+    if (st->image_selected >= st->image_scroll + visible) {
+        st->image_scroll = st->image_selected - visible + 1;
+    }
+    if (st->image_scroll < 0) {
+        st->image_scroll = 0;
+    }
+
+    start = st->image_scroll;
+    for (i = 0; i < visible && (size_t)(start + i) < st->image_count; ++i) {
+        int idx = start + i;
+        int y = 132 + i * row_h;
+        Rect row = {32, y, st->win_w - 64, row_h - 6};
+        const EpubImage *e = &st->image_entries[idx];
+        const char *label = e->label[0] != '\0' ? e->label : e->path;
+
+        if (idx == st->image_selected) {
+            rounded_box(st->renderer, row, 12, st->theme.card_active, st->theme.card_border, 1);
+        } else {
+            rounded_box(st->renderer, row, 12, st->theme.card, st->theme.panel_border, 1);
+        }
+
+        draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 10, label);
+    }
+
+    render_status_bar(st);
+}
+
+static void render_image_view(GuiState *st) {
+    Rect panel;
+    float scale;
+    int draw_w;
+    int draw_h;
+    SDL_Rect dst;
+
+    draw_gradient_bg(st);
+
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Image View");
+    draw_text(st->renderer,
+              st->font_small,
+              st->theme.soft,
+              26,
+              58,
+              "Esc: back to reader | Left/Right: prev/next image");
+
+    panel.x = 18;
+    panel.y = 92;
+    panel.w = st->win_w - 36;
+    panel.h = st->win_h - 140;
+    rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
+
+    if (st->image_texture == NULL || st->image_texture_w <= 0 || st->image_texture_h <= 0) {
+        draw_text(st->renderer, st->font_main, st->theme.ink, 36, 140, "No image loaded.");
+        render_status_bar(st);
+        return;
+    }
+
+    draw_text(st->renderer,
+              st->font_small,
+              st->theme.accent,
+              34,
+              108,
+              st->image_label[0] != '\0' ? st->image_label : "(image)");
+
+    scale = (float)(panel.w - 32) / (float)st->image_texture_w;
+    if (((float)(panel.h - 64) / (float)st->image_texture_h) < scale) {
+        scale = (float)(panel.h - 64) / (float)st->image_texture_h;
+    }
+    if (scale > 1.0f) {
+        scale = 1.0f;
+    }
+    if (scale <= 0.0f) {
+        scale = 0.1f;
+    }
+
+    draw_w = (int)((float)st->image_texture_w * scale);
+    draw_h = (int)((float)st->image_texture_h * scale);
+    dst.x = panel.x + (panel.w - draw_w) / 2;
+    dst.y = panel.y + 46 + (panel.h - 64 - draw_h) / 2;
+    dst.w = draw_w;
+    dst.h = draw_h;
+
+    SDL_RenderCopy(st->renderer, st->image_texture, NULL, &dst);
+    render_status_bar(st);
+}
+
 static void open_toc_or_index(GuiState *st, const char *kind) {
     if (reader_runtime_open_special(st->lib, &st->runtime, kind) != 0) {
         if (strcmp(kind, "toc") == 0) {
@@ -1487,7 +1753,11 @@ static void open_toc_or_index(GuiState *st, const char *kind) {
 
     st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
     reader_clear_cache(st);
-    st->screen = GUI_READER;
+    st->image_count = 0;
+    maybe_open_inline_image_view(st);
+    if (st->screen != GUI_IMAGE_VIEW) {
+        st->screen = GUI_READER;
+    }
     if (strcmp(kind, "toc") == 0) {
         set_status(st, "Opened table of contents");
     } else {
@@ -1557,7 +1827,11 @@ static void open_selected_book(GuiState *st) {
 
     st->has_runtime = 1;
     reader_clear_cache(st);
-    st->screen = GUI_READER;
+    st->image_count = 0;
+    maybe_open_inline_image_view(st);
+    if (st->screen != GUI_IMAGE_VIEW) {
+        st->screen = GUI_READER;
+    }
     set_status(st, "Opened book");
 }
 
@@ -1682,6 +1956,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
 
     if (key == SDLK_ESCAPE) {
         reader_runtime_save_position(st->lib, &st->runtime);
+        clear_image_texture(st);
         st->screen = GUI_LIBRARY;
         return;
     }
@@ -1695,6 +1970,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
             } else {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
+                maybe_open_inline_image_view(st);
             }
         }
         return;
@@ -1708,6 +1984,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
             } else {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
+                maybe_open_inline_image_view(st);
             }
         }
         return;
@@ -1746,6 +2023,8 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
 
             if (chapter_before != st->runtime.pos.chapter) {
                 reader_clear_cache(st);
+                st->image_count = 0;
+                maybe_open_inline_image_view(st);
             }
             return;
         }
@@ -1761,6 +2040,8 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
 
             if (chapter_before != st->runtime.pos.chapter) {
                 reader_clear_cache(st);
+                st->image_count = 0;
+                maybe_open_inline_image_view(st);
             }
             return;
         }
@@ -1776,6 +2057,12 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
         return;
     }
 
+    if (key == SDLK_v) {
+        clear_image_texture(st);
+        open_image_picker(st);
+        return;
+    }
+
     if (key == SDLK_t) {
         open_toc_or_index(st, "toc");
         return;
@@ -1783,6 +2070,11 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
 
     if (key == SDLK_i) {
         open_toc_or_index(st, "index");
+        return;
+    }
+
+    if (key == SDLK_v) {
+        open_image_picker(st);
         return;
     }
 
@@ -1939,8 +2231,84 @@ static void handle_link_picker_key(GuiState *st, SDL_Keycode key) {
 
         st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
         reader_clear_cache(st);
-        st->screen = GUI_READER;
+        st->image_count = 0;
+        maybe_open_inline_image_view(st);
+        if (st->screen != GUI_IMAGE_VIEW) {
+            st->screen = GUI_READER;
+        }
         set_status(st, "Opened link target");
+    }
+}
+
+static void handle_image_picker_key(GuiState *st, SDL_Keycode key) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
+    if (key == SDLK_ESCAPE) {
+        clear_image_texture(st);
+        set_status(st, "Closed image view");
+        st->screen = GUI_READER;
+        return;
+    }
+
+    if (key == SDLK_UP) {
+        if (st->image_selected > 0) {
+            st->image_selected--;
+        }
+        return;
+    }
+
+    if (key == SDLK_DOWN) {
+        if ((size_t)(st->image_selected + 1) < st->image_count) {
+            st->image_selected++;
+        }
+        return;
+    }
+
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+        if (st->image_count == 0 || st->image_selected < 0 ||
+            (size_t)st->image_selected >= st->image_count) {
+            set_status(st, "No image selected");
+            return;
+        }
+
+        if (open_image_view(st, st->image_selected) != 0) {
+            return;
+        }
+
+        set_status(st, "Opened image");
+    }
+}
+
+static void handle_image_view_key(GuiState *st, SDL_Keycode key) {
+    if (handle_theme_hotkeys(st, key)) {
+        return;
+    }
+
+    if (key == SDLK_ESCAPE) {
+        clear_image_texture(st);
+        set_status(st, "Closed image view");
+        st->screen = GUI_READER;
+        return;
+    }
+
+    if (key == SDLK_UP || key == SDLK_LEFT) {
+        int next = st->image_selected - 1;
+        if (next >= 0) {
+            st->image_selected = next;
+            (void)open_image_view(st, st->image_selected);
+        }
+        return;
+    }
+
+    if (key == SDLK_DOWN || key == SDLK_RIGHT) {
+        int next = st->image_selected + 1;
+        if ((size_t)next < st->image_count) {
+            st->image_selected = next;
+            (void)open_image_view(st, st->image_selected);
+        }
+        return;
     }
 }
 
@@ -2005,7 +2373,11 @@ static void handle_link_picker_mouse(GuiState *st, const SDL_Event *e) {
 
     st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
     reader_clear_cache(st);
-    st->screen = GUI_READER;
+    st->image_count = 0;
+    maybe_open_inline_image_view(st);
+    if (st->screen != GUI_IMAGE_VIEW) {
+        st->screen = GUI_READER;
+    }
     set_status(st, "Opened link target");
 }
 
@@ -2081,6 +2453,11 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
         fprintf(stderr, "SDL_ttf init failed: %s\n", TTF_GetError());
         SDL_Quit();
         return -1;
+    }
+
+    if ((IMG_Init(IMG_INIT_JPG | IMG_INIT_PNG | IMG_INIT_TIF | IMG_INIT_WEBP) &
+         (IMG_INIT_JPG | IMG_INIT_PNG)) == 0) {
+        fprintf(stderr, "SDL_image init warning: %s\n", IMG_GetError());
     }
 
     st.window = SDL_CreateWindow("ByteWheel eReader",
@@ -2197,12 +2574,16 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
                     handle_reader_key(&st, e.key.keysym.sym);
                 } else if (st.screen == GUI_FILE_PICKER) {
                     handle_file_picker_key(&st, e.key.keysym.sym);
-                } else if (st.screen == GUI_LINK_PICKER) {
-                    handle_link_picker_key(&st, e.key.keysym.sym);
-                }
-            } else if (st.screen == GUI_LINK_PICKER && e.type == SDL_MOUSEBUTTONDOWN) {
-                handle_link_picker_mouse(&st, &e);
+            } else if (st.screen == GUI_LINK_PICKER) {
+                handle_link_picker_key(&st, e.key.keysym.sym);
+            } else if (st.screen == GUI_IMAGE_PICKER) {
+                handle_image_picker_key(&st, e.key.keysym.sym);
+            } else if (st.screen == GUI_IMAGE_VIEW) {
+                handle_image_view_key(&st, e.key.keysym.sym);
             }
+        } else if (st.screen == GUI_LINK_PICKER && e.type == SDL_MOUSEBUTTONDOWN) {
+            handle_link_picker_mouse(&st, &e);
+        }
         }
 
         clear_status_if_expired(&st);
@@ -2218,6 +2599,10 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
             render_file_picker(&st);
         } else if (st.screen == GUI_LINK_PICKER) {
             render_link_picker(&st);
+        } else if (st.screen == GUI_IMAGE_PICKER) {
+            render_image_picker(&st);
+        } else if (st.screen == GUI_IMAGE_VIEW) {
+            render_image_view(&st);
         } else {
             render_prompt_overlay(&st);
         }
@@ -2226,6 +2611,7 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
     }
 
     reader_clear_cache(&st);
+    clear_image_texture(&st);
     library_save(lib);
 
     if (st.font_title != NULL) {
@@ -2242,6 +2628,7 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
     SDL_DestroyWindow(st.window);
 
     TTF_Quit();
+    IMG_Quit();
     SDL_Quit();
     return 0;
 }

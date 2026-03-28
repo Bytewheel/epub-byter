@@ -31,6 +31,8 @@ Optional:
 
 - ncurses TUI: `ncursesw`
 - GUI: `SDL2`, `SDL2_ttf`
+- GUI images: `SDL2_image`
+- TUI image rendering (optional): `libsixel` (`-DBYTEWHEEL_ENABLE_SIXEL=ON`)
 
 ## Build
 
@@ -45,6 +47,16 @@ With ncurses and GUI:
 
 ```bash
 cmake -S . -B build -DBYTEWHEEL_ENABLE_NCURSES=ON -DBYTEWHEEL_ENABLE_GUI=ON
+cmake --build build
+```
+
+With SIXEL-enabled TUIs:
+
+```bash
+cmake -S . -B build \
+  -DBYTEWHEEL_ENABLE_NCURSES=ON \
+  -DBYTEWHEEL_ENABLE_GUI=ON \
+  -DBYTEWHEEL_ENABLE_SIXEL=ON
 cmake --build build
 ```
 
@@ -92,20 +104,29 @@ GUI controls:
 
 - Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system, `T` open TOC, `I` open index
 - File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
-- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words; `L` links picker, `T` TOC, `I` index
+- Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words; `L` links picker, `V` image picker, `T` TOC, `I` index
 - Link picker: arrows move selection, Enter opens link, mouse click opens clicked link, `Esc` closes picker
+- Image picker: arrows move selection, Enter opens image view, `Esc` closes picker
+- Image view: `Esc` back to image picker, `Up/Down` previous/next image
 
 ncurses controls:
 
 - Library: `a` file picker, `/` manual path, arrows navigate, Enter open, `t` TOC, `i` index
 - File picker: arrows navigate, Enter select/open, Backspace parent, `r` refresh, `Esc` cancel, `/` manual path
-- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation; `l` links picker, `t` TOC, `i` index
+- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation and inline SIXEL images when enabled; header shows `SIXEL:on/off`; `l` links picker, `v` image picker, `t` TOC, `i` index
 - Link picker: arrows move selection, Enter opens link, `Esc` closes picker
+- Image picker: arrows move selection, Enter views image, `Esc` closes picker
+
+If built with SIXEL support, ncurses can render chapter images inline. To disable SIXEL at runtime:
+
+```bash
+BYTEWHEEL_TUI_SIXEL=0 ./build/bytewheel_ereader_ncurses
+```
 
 CLI abbreviations:
 
 - Library: `h` help, `a` add, `l` list, `o` open, `m` marks, `q` quit
-- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `t` toc, `ix` index, `ln` links, `b`/`q` back
+- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `t` toc, `ix` index, `ln` links, `img` images, `b`/`q` back
 
 ## CLI Commands
 
@@ -133,6 +154,7 @@ Reader mode:
 - `index`
 - `links`
 - `<number>` (open numbered link from current `links` list)
+- `images`
 - `back`
 
 ## Notes
