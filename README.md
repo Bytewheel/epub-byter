@@ -91,12 +91,12 @@ GUI supports a custom font path:
 GUI controls:
 
 - Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system
-- File picker: arrows to navigate, Enter to open/select, Backspace parent, `/` manual path
+- File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
 
 ncurses controls:
 
 - Library: `a` file picker, `/` manual path, arrows navigate, Enter open
-- File picker: arrows navigate, Enter or `a` select/open, `Esc` cancel, `/` manual path
+- File picker: arrows navigate, Enter select/open, Backspace parent, `r` refresh, `Esc` cancel, `/` manual path
 
 ## CLI Commands
 

@@ -1282,7 +1282,7 @@ static void render_file_picker(GuiState *st) {
               st->theme.soft,
               26,
               58,
-              "Up/Down select | Enter open/select | Backspace parent | / manual path | Esc cancel");
+              "Up/Down select | Enter open/select | Backspace parent | r refresh | / manual path | Esc cancel");
 
     panel.x = 18;
     panel.y = 92;

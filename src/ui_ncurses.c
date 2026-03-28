@@ -37,6 +37,7 @@ typedef enum {
 typedef struct {
     Library *lib;
     ScreenMode mode;
+    ScreenMode prompt_return_mode;
     int selected;
     int status_timeout;
     char status[256];
@@ -108,6 +109,43 @@ static void trim_spaces(char *s) {
         memmove(s, s + start, end - start);
     }
     s[end - start] = '\0';
+}
+
+static void format_path_tail(const char *path, int max_chars, char *out, size_t out_size) {
+    size_t len;
+    size_t tail_chars;
+
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    if (path == NULL || path[0] == '\0' || max_chars <= 0) {
+        return;
+    }
+
+    len = strlen(path);
+    if ((int)len <= max_chars) {
+        copy_safe(out, out_size, path);
+        return;
+    }
+
+    if (max_chars <= 3) {
+        snprintf(out, out_size, "%.*s", max_chars, path + len - (size_t)max_chars);
+        return;
+    }
+
+    tail_chars = (size_t)(max_chars - 3);
+    if (tail_chars + 4 > out_size) {
+        if (out_size > 4) {
+            tail_chars = out_size - 4;
+        } else {
+            copy_safe(out, out_size, "...");
+            return;
+        }
+    }
+
+    snprintf(out, out_size, "...%s", path + len - tail_chars);
 }
 
 static int has_epub_ext(const char *name) {
@@ -466,6 +504,7 @@ static int render_reader_page(NcursesState *st) {
 }
 
 static void open_prompt(NcursesState *st, int prompt_action, const char *label) {
+    st->prompt_return_mode = st->mode;
     st->mode = SCREEN_PROMPT;
     st->prompt_action = prompt_action;
     strncpy(st->prompt_label, label, sizeof(st->prompt_label) - 1);
@@ -494,21 +533,30 @@ static void render_file_picker(NcursesState *st) {
     int list_rows;
     int i;
     int start;
+    int name_cols;
+    char dir_display[PATH_MAX_LEN];
 
     getmaxyx(stdscr, rows, cols);
     erase();
 
     mvprintw(0, 0, "ByteWheel ncurses | File Picker");
-    mvprintw(1, 0, "Dir: %.*s", cols - 6, st->picker_dir);
-    mvprintw(2, 0, "Up/Down select  Enter open/select  a select  / manual path  Esc cancel");
+    format_path_tail(st->picker_dir, cols - 6, dir_display, sizeof(dir_display));
+    mvprintw(1, 0, "Dir: %s", dir_display);
+    mvprintw(2, 0, "Up/Down select  Enter open/select  Backspace up  r refresh");
+    mvprintw(3, 0, "/ manual path  Esc cancel");
 
-    list_rows = rows - 5;
+    list_rows = rows - 6;
     if (list_rows < 1) {
         list_rows = 1;
     }
 
+    name_cols = cols - 16;
+    if (name_cols < 8) {
+        name_cols = 8;
+    }
+
     if (st->picker_count == 0) {
-        mvprintw(4, 0, "No .epub files or folders here.");
+        mvprintw(5, 0, "No EPUB files here. Use Backspace, r, or /.");
     } else {
         if (st->picker_selected < st->picker_scroll) {
             st->picker_scroll = st->picker_selected;
@@ -529,10 +577,12 @@ static void render_file_picker(NcursesState *st) {
                 attron(A_REVERSE);
             }
 
-            mvprintw(4 + i,
+            mvprintw(5 + i,
                      0,
-                     "%3d) %-70.70s %s",
+                     "%3d) %-*.*s %s",
                      idx + 1,
+                     name_cols,
+                     name_cols,
                      e->name,
                      e->is_dir ? "<dir>" : "<epub>");
 
@@ -556,12 +606,20 @@ static void prompt_complete(NcursesState *st) {
         copy_safe(path_buf, sizeof(path_buf), st->prompt_buffer);
         trim_spaces(path_buf);
 
+        if (path_buf[0] == '\0') {
+            set_status(st, "Path cannot be empty");
+            st->mode = st->prompt_return_mode;
+            return;
+        }
+
         if (library_add_epub_path(st->lib,
                                   path_buf,
                                   &book,
                                   &chapter_count,
                                   &already_exists) != 0) {
             set_status(st, "Failed to add EPUB");
+            st->mode = st->prompt_return_mode;
+            return;
         } else if (already_exists) {
             set_status(st, "Book already exists in library");
         } else {
@@ -762,7 +820,7 @@ static void handle_reader_input(NcursesState *st, int ch) {
 
 static void handle_prompt_input(NcursesState *st, int ch) {
     if (ch == 27) {
-        st->mode = st->has_runtime ? SCREEN_READER : SCREEN_LIBRARY;
+        st->mode = st->prompt_return_mode;
         return;
     }
 
@@ -839,6 +897,16 @@ static void handle_file_picker_input(NcursesState *st, int ch) {
         return;
     }
 
+    if (ch == KEY_BACKSPACE || ch == 127 || ch == 8) {
+        char parent[PATH_MAX_LEN];
+
+        parent_dir_of(st->picker_dir, parent, sizeof(parent));
+        if (load_picker_entries(st, parent) != 0) {
+            set_status(st, "Failed to open parent directory");
+        }
+        return;
+    }
+
     if (ch == KEY_UP) {
         if (st->picker_selected > 0) {
             st->picker_selected--;
@@ -855,6 +923,13 @@ static void handle_file_picker_input(NcursesState *st, int ch) {
 
     if (ch == '/') {
         open_prompt(st, PROMPT_ADD_BOOK, "Add EPUB path:");
+        return;
+    }
+
+    if (ch == 'r' || ch == 'R') {
+        if (load_picker_entries(st, st->picker_dir) != 0) {
+            set_status(st, "Failed to refresh directory");
+        }
         return;
     }
 

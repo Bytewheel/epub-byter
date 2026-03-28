@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(bytewheel_ereader C)
+include(CTest)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -93,4 +94,11 @@ if(BYTEWHEEL_ENABLE_GUI)
   endif()
 
   target_link_libraries(bytewheel_ereader_gui PRIVATE bytewheel_core)
+endif()
+
+if(BUILD_TESTING)
+  add_executable(bytewheel_smoke_test tests/smoke_test.c)
+  target_include_directories(bytewheel_smoke_test PRIVATE src)
+  target_link_libraries(bytewheel_smoke_test PRIVATE bytewheel_core)
+  add_test(NAME smoke.core COMMAND bytewheel_smoke_test)
 endif()
