@@ -53,10 +53,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel
+CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/build
+CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/bytewheel_ereader_gui.dir/depend.make
@@ -73,32 +73,32 @@ CMakeFiles/bytewheel_ereader_gui.dir/codegen:
 .PHONY : CMakeFiles/bytewheel_ereader_gui.dir/codegen
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: CMakeFiles/bytewheel_ereader_gui.dir/flags.make
-CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: /home/burningserenity/Documents/ByteWheel/src/main_gui.c
+CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c
 CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: CMakeFiles/bytewheel_ereader_gui.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o -MF CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o.d -o CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o -c /home/burningserenity/Documents/ByteWheel/src/main_gui.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o -MF CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o.d -o CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/main_gui.c > CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c > CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.i
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/main_gui.c -o CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c -o CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.s
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: CMakeFiles/bytewheel_ereader_gui.dir/flags.make
-CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: /home/burningserenity/Documents/ByteWheel/src/ui_sdl.c
+CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: CMakeFiles/bytewheel_ereader_gui.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o -MF CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o.d -o CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o -c /home/burningserenity/Documents/ByteWheel/src/ui_sdl.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o -MF CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o.d -o CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/ui_sdl.c > CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c > CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.i
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/ui_sdl.c -o CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c -o CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.s
 
 # Object files for target bytewheel_ereader_gui
 bytewheel_ereader_gui_OBJECTS = \
@@ -118,7 +118,7 @@ bytewheel_ereader_gui: /usr/lib64/libSDL2.so
 bytewheel_ereader_gui: /usr/lib64/libzip.so
 bytewheel_ereader_gui: /usr/lib64/libxml2.so
 bytewheel_ereader_gui: CMakeFiles/bytewheel_ereader_gui.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking C executable bytewheel_ereader_gui"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking C executable bytewheel_ereader_gui"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/bytewheel_ereader_gui.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -130,6 +130,6 @@ CMakeFiles/bytewheel_ereader_gui.dir/clean:
 .PHONY : CMakeFiles/bytewheel_ereader_gui.dir/clean
 
 CMakeFiles/bytewheel_ereader_gui.dir/depend:
-	cd /home/burningserenity/Documents/ByteWheel/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build/CMakeFiles/bytewheel_ereader_gui.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_ereader_gui
+	cd /home/burningserenity/Documents/ByteWheel/epub-byter/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles/bytewheel_ereader_gui.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_ereader_gui
 .PHONY : CMakeFiles/bytewheel_ereader_gui.dir/depend
 

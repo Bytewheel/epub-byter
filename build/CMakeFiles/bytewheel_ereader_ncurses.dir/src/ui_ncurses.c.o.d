@@ -1,13 +1,14 @@
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: \
- /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c \
  /usr/include/stdc-predef.h \
- /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.h \
- /home/burningserenity/Documents/ByteWheel/src/library.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
- /home/burningserenity/Documents/ByteWheel/src/library_actions.h \
- /home/burningserenity/Documents/ByteWheel/src/reader_position.h \
- /home/burningserenity/Documents/ByteWheel/src/reader_runtime.h \
- /home/burningserenity/Documents/ByteWheel/src/epub.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /usr/include/ctype.h /usr/include/features.h \
  /usr/include/features-time64.h /usr/include/bits/wordsize.h \
  /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \
@@ -16,8 +17,20 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: \
  /usr/include/bits/typesizes.h /usr/include/bits/time64.h \
  /usr/include/bits/endian.h /usr/include/bits/endianness.h \
  /usr/include/bits/types/locale_t.h /usr/include/bits/types/__locale_t.h \
- /usr/include/ncursesw/curses.h /usr/include/ncursesw/ncurses_dll.h \
- /usr/include/stdint.h /usr/include/bits/libc-header-start.h \
+ /usr/include/dirent.h /usr/include/bits/dirent.h \
+ /usr/include/bits/posix1_lim.h /usr/include/bits/local_lim.h \
+ /usr/include/linux/limits.h \
+ /usr/include/bits/pthread_stack_min-dynamic.h \
+ /usr/include/bits/pthread_stack_min.h /usr/include/bits/dirent_ext.h \
+ /usr/include/errno.h /usr/include/bits/errno.h \
+ /usr/include/linux/errno.h /usr/include/asm/errno.h \
+ /usr/include/asm-generic/errno.h /usr/include/asm-generic/errno-base.h \
+ /usr/include/limits.h /usr/include/bits/libc-header-start.h \
+ /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/limits.h \
+ /usr/include/bits/posix2_lim.h /usr/include/bits/xopen_lim.h \
+ /usr/include/bits/uio_lim.h /usr/include/locale.h \
+ /usr/include/bits/locale.h /usr/include/ncursesw/curses.h \
+ /usr/include/ncursesw/ncurses_dll.h /usr/include/stdint.h \
  /usr/include/bits/wchar.h /usr/include/bits/stdint-intn.h \
  /usr/include/bits/stdint-uintn.h /usr/include/bits/stdint-least.h \
  /usr/include/stdio.h \
@@ -47,4 +60,8 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: \
  /usr/include/bits/atomic_wide_counter.h /usr/include/bits/struct_mutex.h \
  /usr/include/bits/struct_rwlock.h /usr/include/alloca.h \
  /usr/include/bits/stdlib-float.h /usr/include/string.h \
- /usr/include/strings.h
+ /usr/include/strings.h /usr/include/sys/stat.h /usr/include/bits/stat.h \
+ /usr/include/bits/struct_stat.h /usr/include/unistd.h \
+ /usr/include/bits/posix_opt.h /usr/include/bits/environments.h \
+ /usr/include/bits/confname.h /usr/include/bits/getopt_posix.h \
+ /usr/include/bits/getopt_core.h /usr/include/bits/unistd_ext.h

@@ -1,9 +1,9 @@
 CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: \
- /home/burningserenity/Documents/ByteWheel/src/main_gui.c \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c \
  /usr/include/stdc-predef.h \
- /home/burningserenity/Documents/ByteWheel/src/library.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
- /home/burningserenity/Documents/ByteWheel/src/ui_sdl.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.h \
  /usr/include/stdio.h /usr/include/bits/libc-header-start.h \
  /usr/include/features.h /usr/include/features-time64.h \
  /usr/include/bits/wordsize.h /usr/include/bits/timesize.h \

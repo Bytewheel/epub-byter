@@ -5,6 +5,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/bytewheel_core.dir/src/library.c.o.d"
   "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o"
   "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o.d"
+  "CMakeFiles/bytewheel_core.dir/src/pagination.c.o"
+  "CMakeFiles/bytewheel_core.dir/src/pagination.c.o.d"
   "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o"
   "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o.d"
   "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o"

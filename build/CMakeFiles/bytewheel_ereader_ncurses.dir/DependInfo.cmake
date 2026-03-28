@@ -8,8 +8,8 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/burningserenity/Documents/ByteWheel/src/main_ncurses.c" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o" "gcc" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o.d"
-  "/home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o" "gcc" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/main_ncurses.c" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o" "gcc" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o" "gcc" "CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o.d"
   "" "bytewheel_ereader_ncurses" "gcc" "CMakeFiles/bytewheel_ereader_ncurses.dir/link.d"
   )
 

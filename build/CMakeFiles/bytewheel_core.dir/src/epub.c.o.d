@@ -1,8 +1,8 @@
 CMakeFiles/bytewheel_core.dir/src/epub.c.o: \
- /home/burningserenity/Documents/ByteWheel/src/epub.c \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c \
  /usr/include/stdc-predef.h \
- /home/burningserenity/Documents/ByteWheel/src/epub.h \
- /home/burningserenity/Documents/ByteWheel/src/library.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
  /usr/include/ctype.h /usr/include/features.h \
  /usr/include/features-time64.h /usr/include/bits/wordsize.h \

@@ -8,11 +8,12 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/burningserenity/Documents/ByteWheel/src/epub.c" "CMakeFiles/bytewheel_core.dir/src/epub.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/epub.c.o.d"
-  "/home/burningserenity/Documents/ByteWheel/src/library.c" "CMakeFiles/bytewheel_core.dir/src/library.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/library.c.o.d"
-  "/home/burningserenity/Documents/ByteWheel/src/library_actions.c" "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o.d"
-  "/home/burningserenity/Documents/ByteWheel/src/reader_position.c" "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o.d"
-  "/home/burningserenity/Documents/ByteWheel/src/reader_runtime.c" "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c" "CMakeFiles/bytewheel_core.dir/src/epub.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/epub.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c" "CMakeFiles/bytewheel_core.dir/src/library.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/library.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c" "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.c" "CMakeFiles/bytewheel_core.dir/src/pagination.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/pagination.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c" "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.c" "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o" "gcc" "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

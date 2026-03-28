@@ -53,10 +53,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel
+CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/build
+CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/bytewheel_ereader_ncurses.dir/depend.make
@@ -73,32 +73,32 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/codegen:
 .PHONY : CMakeFiles/bytewheel_ereader_ncurses.dir/codegen
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o: CMakeFiles/bytewheel_ereader_ncurses.dir/flags.make
-CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o: /home/burningserenity/Documents/ByteWheel/src/main_ncurses.c
+CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_ncurses.c
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o: CMakeFiles/bytewheel_ereader_ncurses.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o -MF CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o.d -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o -c /home/burningserenity/Documents/ByteWheel/src/main_ncurses.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o -MF CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o.d -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_ncurses.c
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/main_ncurses.c > CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_ncurses.c > CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.i
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/main_ncurses.c -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_ncurses.c -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.s
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: CMakeFiles/bytewheel_ereader_ncurses.dir/flags.make
-CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c
+CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: CMakeFiles/bytewheel_ereader_ncurses.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o -MF CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o.d -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o -c /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o -MF CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o.d -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c > CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c > CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.i
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/ui_ncurses.c -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c -o CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.s
 
 # Object files for target bytewheel_ereader_ncurses
 bytewheel_ereader_ncurses_OBJECTS = \
@@ -118,7 +118,7 @@ bytewheel_ereader_ncurses: /usr/lib64/libxml2.so
 bytewheel_ereader_ncurses: /system/index/lib64/libncursesw.so
 bytewheel_ereader_ncurses: /system/index/lib64/libtinfow.so
 bytewheel_ereader_ncurses: CMakeFiles/bytewheel_ereader_ncurses.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking C executable bytewheel_ereader_ncurses"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking C executable bytewheel_ereader_ncurses"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/bytewheel_ereader_ncurses.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -130,6 +130,6 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/clean:
 .PHONY : CMakeFiles/bytewheel_ereader_ncurses.dir/clean
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/depend:
-	cd /home/burningserenity/Documents/ByteWheel/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build/CMakeFiles/bytewheel_ereader_ncurses.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_ereader_ncurses
+	cd /home/burningserenity/Documents/ByteWheel/epub-byter/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles/bytewheel_ereader_ncurses.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_ereader_ncurses
 .PHONY : CMakeFiles/bytewheel_ereader_ncurses.dir/depend
 

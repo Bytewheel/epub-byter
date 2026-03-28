@@ -1,0 +1,1 @@
+/usr/bin/cc -g -Wl,--dependency-file=CMakeFiles/bytewheel_ereader_ncurses.dir/link.d CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o -o bytewheel_ereader_ncurses  libbytewheel_core.a /usr/lib64/libzip.so /usr/lib64/libxml2.so -lncursesw -ltinfow

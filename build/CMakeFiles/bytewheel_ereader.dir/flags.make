@@ -4,7 +4,7 @@
 # compile C with /usr/bin/cc
 C_DEFINES = 
 
-C_INCLUDES = -I/home/burningserenity/Documents/ByteWheel/src -isystem /usr/include/libxml2
+C_INCLUDES = -I/home/burningserenity/Documents/ByteWheel/epub-byter/src -isystem /usr/include/libxml2
 
 C_FLAGS = -std=gnu11
 

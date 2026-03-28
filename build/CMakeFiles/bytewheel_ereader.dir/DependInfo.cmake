@@ -8,7 +8,7 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/burningserenity/Documents/ByteWheel/src/main.c" "CMakeFiles/bytewheel_ereader.dir/src/main.c.o" "gcc" "CMakeFiles/bytewheel_ereader.dir/src/main.c.o.d"
+  "/home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c" "CMakeFiles/bytewheel_ereader.dir/src/main.c.o" "gcc" "CMakeFiles/bytewheel_ereader.dir/src/main.c.o.d"
   "" "bytewheel_ereader" "gcc" "CMakeFiles/bytewheel_ereader.dir/link.d"
   )
 

@@ -53,10 +53,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel
+CMAKE_SOURCE_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/build
+CMAKE_BINARY_DIR = /home/burningserenity/Documents/ByteWheel/epub-byter/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/bytewheel_core.dir/depend.make
@@ -73,80 +73,95 @@ CMakeFiles/bytewheel_core.dir/codegen:
 .PHONY : CMakeFiles/bytewheel_core.dir/codegen
 
 CMakeFiles/bytewheel_core.dir/src/library.c.o: CMakeFiles/bytewheel_core.dir/flags.make
-CMakeFiles/bytewheel_core.dir/src/library.c.o: /home/burningserenity/Documents/ByteWheel/src/library.c
+CMakeFiles/bytewheel_core.dir/src/library.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c
 CMakeFiles/bytewheel_core.dir/src/library.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_core.dir/src/library.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/library.c.o -MF CMakeFiles/bytewheel_core.dir/src/library.c.o.d -o CMakeFiles/bytewheel_core.dir/src/library.c.o -c /home/burningserenity/Documents/ByteWheel/src/library.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building C object CMakeFiles/bytewheel_core.dir/src/library.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/library.c.o -MF CMakeFiles/bytewheel_core.dir/src/library.c.o.d -o CMakeFiles/bytewheel_core.dir/src/library.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c
 
 CMakeFiles/bytewheel_core.dir/src/library.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/library.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/library.c > CMakeFiles/bytewheel_core.dir/src/library.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c > CMakeFiles/bytewheel_core.dir/src/library.c.i
 
 CMakeFiles/bytewheel_core.dir/src/library.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/library.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/library.c -o CMakeFiles/bytewheel_core.dir/src/library.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c -o CMakeFiles/bytewheel_core.dir/src/library.c.s
 
 CMakeFiles/bytewheel_core.dir/src/epub.c.o: CMakeFiles/bytewheel_core.dir/flags.make
-CMakeFiles/bytewheel_core.dir/src/epub.c.o: /home/burningserenity/Documents/ByteWheel/src/epub.c
+CMakeFiles/bytewheel_core.dir/src/epub.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c
 CMakeFiles/bytewheel_core.dir/src/epub.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_core.dir/src/epub.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/epub.c.o -MF CMakeFiles/bytewheel_core.dir/src/epub.c.o.d -o CMakeFiles/bytewheel_core.dir/src/epub.c.o -c /home/burningserenity/Documents/ByteWheel/src/epub.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building C object CMakeFiles/bytewheel_core.dir/src/epub.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/epub.c.o -MF CMakeFiles/bytewheel_core.dir/src/epub.c.o.d -o CMakeFiles/bytewheel_core.dir/src/epub.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c
 
 CMakeFiles/bytewheel_core.dir/src/epub.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/epub.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/epub.c > CMakeFiles/bytewheel_core.dir/src/epub.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c > CMakeFiles/bytewheel_core.dir/src/epub.c.i
 
 CMakeFiles/bytewheel_core.dir/src/epub.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/epub.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/epub.c -o CMakeFiles/bytewheel_core.dir/src/epub.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.c -o CMakeFiles/bytewheel_core.dir/src/epub.c.s
 
 CMakeFiles/bytewheel_core.dir/src/reader_position.c.o: CMakeFiles/bytewheel_core.dir/flags.make
-CMakeFiles/bytewheel_core.dir/src/reader_position.c.o: /home/burningserenity/Documents/ByteWheel/src/reader_position.c
+CMakeFiles/bytewheel_core.dir/src/reader_position.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c
 CMakeFiles/bytewheel_core.dir/src/reader_position.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Building C object CMakeFiles/bytewheel_core.dir/src/reader_position.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/reader_position.c.o -MF CMakeFiles/bytewheel_core.dir/src/reader_position.c.o.d -o CMakeFiles/bytewheel_core.dir/src/reader_position.c.o -c /home/burningserenity/Documents/ByteWheel/src/reader_position.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Building C object CMakeFiles/bytewheel_core.dir/src/reader_position.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/reader_position.c.o -MF CMakeFiles/bytewheel_core.dir/src/reader_position.c.o.d -o CMakeFiles/bytewheel_core.dir/src/reader_position.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c
 
 CMakeFiles/bytewheel_core.dir/src/reader_position.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/reader_position.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/reader_position.c > CMakeFiles/bytewheel_core.dir/src/reader_position.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c > CMakeFiles/bytewheel_core.dir/src/reader_position.c.i
 
 CMakeFiles/bytewheel_core.dir/src/reader_position.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/reader_position.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/reader_position.c -o CMakeFiles/bytewheel_core.dir/src/reader_position.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c -o CMakeFiles/bytewheel_core.dir/src/reader_position.c.s
+
+CMakeFiles/bytewheel_core.dir/src/pagination.c.o: CMakeFiles/bytewheel_core.dir/flags.make
+CMakeFiles/bytewheel_core.dir/src/pagination.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.c
+CMakeFiles/bytewheel_core.dir/src/pagination.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_4) "Building C object CMakeFiles/bytewheel_core.dir/src/pagination.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/pagination.c.o -MF CMakeFiles/bytewheel_core.dir/src/pagination.c.o.d -o CMakeFiles/bytewheel_core.dir/src/pagination.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.c
+
+CMakeFiles/bytewheel_core.dir/src/pagination.c.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/pagination.c.i"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.c > CMakeFiles/bytewheel_core.dir/src/pagination.c.i
+
+CMakeFiles/bytewheel_core.dir/src/pagination.c.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/pagination.c.s"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.c -o CMakeFiles/bytewheel_core.dir/src/pagination.c.s
 
 CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: CMakeFiles/bytewheel_core.dir/flags.make
-CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Documents/ByteWheel/src/reader_runtime.c
+CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.c
 CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_4) "Building C object CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o -MF CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o.d -o CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o -c /home/burningserenity/Documents/ByteWheel/src/reader_runtime.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building C object CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o -MF CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o.d -o CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.c
 
 CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/reader_runtime.c > CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.c > CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.i
 
 CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/reader_runtime.c -o CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.c -o CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.s
 
 CMakeFiles/bytewheel_core.dir/src/library_actions.c.o: CMakeFiles/bytewheel_core.dir/flags.make
-CMakeFiles/bytewheel_core.dir/src/library_actions.c.o: /home/burningserenity/Documents/ByteWheel/src/library_actions.c
+CMakeFiles/bytewheel_core.dir/src/library_actions.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c
 CMakeFiles/bytewheel_core.dir/src/library_actions.c.o: CMakeFiles/bytewheel_core.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building C object CMakeFiles/bytewheel_core.dir/src/library_actions.c.o"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/library_actions.c.o -MF CMakeFiles/bytewheel_core.dir/src/library_actions.c.o.d -o CMakeFiles/bytewheel_core.dir/src/library_actions.c.o -c /home/burningserenity/Documents/ByteWheel/src/library_actions.c
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building C object CMakeFiles/bytewheel_core.dir/src/library_actions.c.o"
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/bytewheel_core.dir/src/library_actions.c.o -MF CMakeFiles/bytewheel_core.dir/src/library_actions.c.o.d -o CMakeFiles/bytewheel_core.dir/src/library_actions.c.o -c /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c
 
 CMakeFiles/bytewheel_core.dir/src/library_actions.c.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/bytewheel_core.dir/src/library_actions.c.i"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/src/library_actions.c > CMakeFiles/bytewheel_core.dir/src/library_actions.c.i
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c > CMakeFiles/bytewheel_core.dir/src/library_actions.c.i
 
 CMakeFiles/bytewheel_core.dir/src/library_actions.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/bytewheel_core.dir/src/library_actions.c.s"
-	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/src/library_actions.c -o CMakeFiles/bytewheel_core.dir/src/library_actions.c.s
+	/usr/bin/cc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c -o CMakeFiles/bytewheel_core.dir/src/library_actions.c.s
 
 # Object files for target bytewheel_core
 bytewheel_core_OBJECTS = \
 "CMakeFiles/bytewheel_core.dir/src/library.c.o" \
 "CMakeFiles/bytewheel_core.dir/src/epub.c.o" \
 "CMakeFiles/bytewheel_core.dir/src/reader_position.c.o" \
+"CMakeFiles/bytewheel_core.dir/src/pagination.c.o" \
 "CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o" \
 "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o"
 
@@ -156,11 +171,12 @@ bytewheel_core_EXTERNAL_OBJECTS =
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/library.c.o
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/epub.c.o
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/reader_position.c.o
+libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/pagination.c.o
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/src/library_actions.c.o
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/build.make
 libbytewheel_core.a: CMakeFiles/bytewheel_core.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Linking C static library libbytewheel_core.a"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Linking C static library libbytewheel_core.a"
 	$(CMAKE_COMMAND) -P CMakeFiles/bytewheel_core.dir/cmake_clean_target.cmake
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/bytewheel_core.dir/link.txt --verbose=$(VERBOSE)
 
@@ -173,6 +189,6 @@ CMakeFiles/bytewheel_core.dir/clean:
 .PHONY : CMakeFiles/bytewheel_core.dir/clean
 
 CMakeFiles/bytewheel_core.dir/depend:
-	cd /home/burningserenity/Documents/ByteWheel/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build /home/burningserenity/Documents/ByteWheel/build/CMakeFiles/bytewheel_core.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_core
+	cd /home/burningserenity/Documents/ByteWheel/epub-byter/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build /home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles/bytewheel_core.dir/DependInfo.cmake "--color=$(COLOR)" bytewheel_core
 .PHONY : CMakeFiles/bytewheel_core.dir/depend
 

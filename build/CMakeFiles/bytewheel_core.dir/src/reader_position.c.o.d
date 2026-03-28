@@ -1,7 +1,7 @@
 CMakeFiles/bytewheel_core.dir/src/reader_position.c.o: \
- /home/burningserenity/Documents/ByteWheel/src/reader_position.c \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.c \
  /usr/include/stdc-predef.h \
- /home/burningserenity/Documents/ByteWheel/src/reader_position.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
  /usr/include/stdio.h /usr/include/bits/libc-header-start.h \
  /usr/include/features.h /usr/include/features-time64.h \

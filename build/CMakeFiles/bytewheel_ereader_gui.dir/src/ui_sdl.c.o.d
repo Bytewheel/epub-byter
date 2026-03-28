@@ -1,13 +1,14 @@
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: \
- /home/burningserenity/Documents/ByteWheel/src/ui_sdl.c \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c \
  /usr/include/stdc-predef.h \
- /home/burningserenity/Documents/ByteWheel/src/ui_sdl.h \
- /home/burningserenity/Documents/ByteWheel/src/library.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
- /home/burningserenity/Documents/ByteWheel/src/library_actions.h \
- /home/burningserenity/Documents/ByteWheel/src/reader_position.h \
- /home/burningserenity/Documents/ByteWheel/src/reader_runtime.h \
- /home/burningserenity/Documents/ByteWheel/src/epub.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /usr/include/SDL2/SDL.h /usr/include/SDL2/SDL_main.h \
  /usr/include/SDL2/SDL_stdinc.h /usr/include/SDL2/SDL_config.h \
  /usr/include/x86_64-pc-linux-gnu/SDL2/SDL_config.h \
@@ -184,4 +185,13 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: \
  /usr/include/SDL2/SDL_system.h /usr/include/SDL2/SDL_timer.h \
  /usr/include/SDL2/SDL_version.h /usr/include/SDL2/SDL_locale.h \
  /usr/include/SDL2/SDL_misc.h /usr/include/SDL2/SDL_ttf.h \
- /usr/include/SDL2/SDL.h
+ /usr/include/SDL2/SDL.h /usr/include/dirent.h /usr/include/bits/dirent.h \
+ /usr/include/bits/posix1_lim.h /usr/include/bits/local_lim.h \
+ /usr/include/linux/limits.h \
+ /usr/include/bits/pthread_stack_min-dynamic.h \
+ /usr/include/bits/pthread_stack_min.h /usr/include/bits/dirent_ext.h \
+ /usr/include/sys/stat.h /usr/include/bits/stat.h \
+ /usr/include/bits/struct_stat.h /usr/include/unistd.h \
+ /usr/include/bits/posix_opt.h /usr/include/bits/environments.h \
+ /usr/include/bits/confname.h /usr/include/bits/getopt_posix.h \
+ /usr/include/bits/getopt_core.h /usr/include/bits/unistd_ext.h
