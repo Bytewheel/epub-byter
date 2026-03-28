@@ -412,6 +412,7 @@ static void print_reader_help(void) {
 static int reader_session(Library *lib, const char *book_id) {
     ReaderRuntime runtime;
     char line[INPUT_MAX];
+    char last_cmd[INPUT_MAX] = "";
 
     if (reader_runtime_open(lib, book_id, &runtime) != 0) {
         printf("Failed to open this EPUB book.\n");
@@ -439,7 +440,13 @@ static int reader_session(Library *lib, const char *book_id) {
         trim_right(line);
         cmd = trim_left(line);
         if (cmd[0] == '\0') {
-            continue;
+            if (last_cmd[0] == '\0') {
+                continue;
+            }
+            copy_safe(line, sizeof(line), last_cmd);
+            cmd = line;
+        } else {
+            copy_safe(last_cmd, sizeof(last_cmd), cmd);
         }
 
         args = cmd;
@@ -766,6 +773,7 @@ int main(int argc, char **argv) {
     Library *library;
     char db_path[PATH_MAX_LEN] = "bytewheel_library.db";
     char line[INPUT_MAX];
+    char last_cmd[INPUT_MAX] = "";
 
     library = (Library *)malloc(sizeof(*library));
     if (library == NULL) {
@@ -806,7 +814,13 @@ int main(int argc, char **argv) {
         trim_right(line);
         cmd = trim_left(line);
         if (cmd[0] == '\0') {
-            continue;
+            if (last_cmd[0] == '\0') {
+                continue;
+            }
+            copy_safe(line, sizeof(line), last_cmd);
+            cmd = line;
+        } else {
+            copy_safe(last_cmd, sizeof(last_cmd), cmd);
         }
 
         args = cmd;
