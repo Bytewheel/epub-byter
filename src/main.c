@@ -9,6 +9,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
+
 #define INPUT_MAX 2048
 #define CLI_DEFAULT_PAGE_COLS 78
 #define CLI_DEFAULT_PAGE_LINES 22
@@ -221,6 +228,64 @@ static size_t parse_env_size(const char *name,
     return (size_t)n;
 }
 
+static int query_terminal_size(size_t *rows_out, size_t *cols_out) {
+    if (rows_out == NULL || cols_out == NULL) {
+        return -1;
+    }
+
+#if defined(_WIN32)
+    {
+        HANDLE h;
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        int width;
+        int height;
+
+        h = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (h == INVALID_HANDLE_VALUE) {
+            return -1;
+        }
+
+        if (!GetConsoleScreenBufferInfo(h, &info)) {
+            return -1;
+        }
+
+        width = (int)info.srWindow.Right - (int)info.srWindow.Left + 1;
+        height = (int)info.srWindow.Bottom - (int)info.srWindow.Top + 1;
+        if (width <= 0 || height <= 0) {
+            return -1;
+        }
+
+        *cols_out = (size_t)width;
+        *rows_out = (size_t)height;
+        return 0;
+    }
+#else
+    {
+        struct winsize ws;
+
+        if (isatty(STDOUT_FILENO) &&
+            ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 &&
+            ws.ws_row > 0 &&
+            ws.ws_col > 0) {
+            *rows_out = (size_t)ws.ws_row;
+            *cols_out = (size_t)ws.ws_col;
+            return 0;
+        }
+
+        if (isatty(STDIN_FILENO) &&
+            ioctl(STDIN_FILENO, TIOCGWINSZ, &ws) == 0 &&
+            ws.ws_row > 0 &&
+            ws.ws_col > 0) {
+            *rows_out = (size_t)ws.ws_row;
+            *cols_out = (size_t)ws.ws_col;
+            return 0;
+        }
+    }
+#endif
+
+    return -1;
+}
+
 static void cli_page_dims(size_t *lines_out, size_t *cols_out) {
     size_t term_lines;
     size_t term_cols;
@@ -229,6 +294,8 @@ static void cli_page_dims(size_t *lines_out, size_t *cols_out) {
 
     term_lines = parse_env_size("LINES", 30, 10, 300);
     term_cols = parse_env_size("COLUMNS", 100, 30, 400);
+
+    (void)query_terminal_size(&term_lines, &term_cols);
 
     lines = term_lines > 8 ? term_lines - 8 : CLI_DEFAULT_PAGE_LINES;
     cols = term_cols > 4 ? term_cols - 2 : CLI_DEFAULT_PAGE_COLS;

@@ -436,7 +436,7 @@ static void reader_view_dims(int rows,
     size_t lines;
     size_t width;
 
-    lines = rows > 4 ? (size_t)(rows - 4) : 1;
+    lines = rows > 5 ? (size_t)(rows - 5) : 1;
     width = cols > 1 ? (size_t)(cols - 1) : 1;
 
     if (lines < 1) {
@@ -543,7 +543,9 @@ static int render_reader_page(NcursesState *st) {
 
     y = 4;
     for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
-        mvprintw(y, 0, "%.*s", cols > 1 ? cols - 1 : 0, layout.lines[i]);
+        move(y, 0);
+        clrtoeol();
+        mvaddstr(y, 0, layout.lines[i]);
         y++;
     }
 

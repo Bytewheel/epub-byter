@@ -6,6 +6,13 @@
 #include <string.h>
 #include <stdlib.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
+
 static size_t page_count_for_len(size_t len, size_t page_chars) {
     size_t pages;
 
@@ -15,6 +22,64 @@ static size_t page_count_for_len(size_t len, size_t page_chars) {
 
     pages = (len + page_chars - 1) / page_chars;
     return pages == 0 ? 1 : pages;
+}
+
+static int query_terminal_size(size_t *rows_out, size_t *cols_out) {
+    if (rows_out == NULL || cols_out == NULL) {
+        return -1;
+    }
+
+#if defined(_WIN32)
+    {
+        HANDLE h;
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        int width;
+        int height;
+
+        h = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (h == INVALID_HANDLE_VALUE) {
+            return -1;
+        }
+
+        if (!GetConsoleScreenBufferInfo(h, &info)) {
+            return -1;
+        }
+
+        width = (int)info.srWindow.Right - (int)info.srWindow.Left + 1;
+        height = (int)info.srWindow.Bottom - (int)info.srWindow.Top + 1;
+        if (width <= 0 || height <= 0) {
+            return -1;
+        }
+
+        *cols_out = (size_t)width;
+        *rows_out = (size_t)height;
+        return 0;
+    }
+#else
+    {
+        struct winsize ws;
+
+        if (isatty(STDOUT_FILENO) &&
+            ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 &&
+            ws.ws_row > 0 &&
+            ws.ws_col > 0) {
+            *rows_out = (size_t)ws.ws_row;
+            *cols_out = (size_t)ws.ws_col;
+            return 0;
+        }
+
+        if (isatty(STDIN_FILENO) &&
+            ioctl(STDIN_FILENO, TIOCGWINSZ, &ws) == 0 &&
+            ws.ws_row > 0 &&
+            ws.ws_col > 0) {
+            *rows_out = (size_t)ws.ws_row;
+            *cols_out = (size_t)ws.ws_col;
+            return 0;
+        }
+    }
+#endif
+
+    return -1;
 }
 
 static int runtime_page_dims(size_t *max_lines_out, size_t *max_cols_out) {
@@ -47,6 +112,15 @@ static int runtime_page_dims(size_t *max_lines_out, size_t *max_cols_out) {
         cols_raw = strtoul(cols_env, &end, 10);
         if (end == cols_env || *end != '\0') {
             cols_raw = 100;
+        }
+    }
+
+    {
+        size_t rows;
+        size_t cols;
+        if (query_terminal_size(&rows, &cols) == 0) {
+            lines_raw = (unsigned long)rows;
+            cols_raw = (unsigned long)cols;
         }
     }
 

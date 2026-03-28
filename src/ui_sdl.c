@@ -1223,7 +1223,7 @@ static void render_reader(GuiState *st) {
         line_h = 22;
     }
 
-    max_draw_lines = (st->win_h - 206) / line_h;
+    max_draw_lines = (st->win_h - 214) / line_h;
     if (max_draw_lines < 1) {
         max_draw_lines = 1;
     }
@@ -1723,7 +1723,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key) {
             if (line_h <= 0) {
                 line_h = 22;
             }
-            lines = (st->win_h - 206) / line_h;
+            lines = (st->win_h - 214) / line_h;
             if (lines < 1) {
                 lines = 1;
             }
