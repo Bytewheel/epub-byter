@@ -579,6 +579,30 @@ src/epub.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_core.dir/build.make CMakeFiles/bytewheel_core.dir/src/epub.c.s
 .PHONY : src/epub.c.s
 
+src/image_layout.o: src/image_layout.c.o
+.PHONY : src/image_layout.o
+
+# target to build an object file
+src/image_layout.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_core.dir/build.make CMakeFiles/bytewheel_core.dir/src/image_layout.c.o
+.PHONY : src/image_layout.c.o
+
+src/image_layout.i: src/image_layout.c.i
+.PHONY : src/image_layout.i
+
+# target to preprocess a source file
+src/image_layout.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_core.dir/build.make CMakeFiles/bytewheel_core.dir/src/image_layout.c.i
+.PHONY : src/image_layout.c.i
+
+src/image_layout.s: src/image_layout.c.s
+.PHONY : src/image_layout.s
+
+# target to generate assembly for a file
+src/image_layout.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_core.dir/build.make CMakeFiles/bytewheel_core.dir/src/image_layout.c.s
+.PHONY : src/image_layout.c.s
+
 src/library.o: src/library.c.o
 .PHONY : src/library.o
 
@@ -888,6 +912,9 @@ help:
 	@echo "... src/epub.o"
 	@echo "... src/epub.i"
 	@echo "... src/epub.s"
+	@echo "... src/image_layout.o"
+	@echo "... src/image_layout.i"
+	@echo "... src/image_layout.s"
 	@echo "... src/library.o"
 	@echo "... src/library.i"
 	@echo "... src/library.s"

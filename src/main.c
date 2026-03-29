@@ -1,5 +1,6 @@
 #include "library.h"
 #include "library_actions.h"
+#include "image_layout.h"
 #include "pagination.h"
 #include "reader_position.h"
 #include "reader_runtime.h"
@@ -395,53 +396,71 @@ static int probe_image_size(const unsigned char *data,
     return 0;
 }
 
-static int estimate_cli_image_height_px(const unsigned char *data,
-                                        size_t data_size,
-                                        size_t term_rows,
-                                        size_t term_cols,
-                                        int width_px) {
+static int estimate_cli_image_layout(const unsigned char *data,
+                                     size_t data_size,
+                                     size_t term_rows,
+                                     size_t term_cols,
+                                     const char *line_text,
+                                     const EpubImage *img,
+                                     int *width_out,
+                                     int *height_out) {
     int image_w = 0;
     int image_h = 0;
-    int min_rows;
-    int max_rows;
-    int target_rows;
+    int avail_width;
+    int avail_height;
+    ImageLayoutKind kind;
+    ImageLayoutPlan plan;
+    const char *after = NULL;
 
-    if (width_px <= 0) {
-        return (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16);
+    if (width_out == NULL || height_out == NULL) {
+        return -1;
     }
 
-    min_rows = term_rows > 14 ? (int)(term_rows / 6) : 3;
-    max_rows = term_rows > 10 ? (int)term_rows - 5 : (int)term_rows - 2;
-    if (max_rows < min_rows) {
-        max_rows = min_rows;
+    *width_out = (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8);
+    *height_out = (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16);
+
+    if (*width_out <= 0 || *height_out <= 0) {
+        return -1;
     }
 
-    target_rows = term_rows > 12 ? (int)(term_rows / 2) : (int)term_rows - 4;
-    if (target_rows < min_rows) {
-        target_rows = min_rows;
-    }
-    if (target_rows > max_rows) {
-        target_rows = max_rows;
-    }
-
-    if (probe_image_size(data, data_size, &image_w, &image_h) == 0 && image_w > 0 && image_h > 0) {
-        float rows_est = ((float)image_h * (float)width_px) / ((float)image_w * 16.0f);
-        target_rows = (int)(rows_est + 0.5f);
-
-        if (image_w <= 180 && image_h <= 180 && target_rows > min_rows + 1) {
-            target_rows = min_rows + 1;
-        }
-
-        if (target_rows < min_rows) {
-            target_rows = min_rows;
-        }
-        if (target_rows > max_rows) {
-            target_rows = max_rows;
+    if (line_text != NULL) {
+        const char *end = strchr(line_text, ']');
+        if (end != NULL) {
+            after = end + 1;
+            while (*after != '\0' && isspace((unsigned char)*after)) {
+                after++;
+            }
         }
     }
 
-    (void)term_cols;
-    return target_rows * 16;
+    kind = image_layout_detect_kind(NULL,
+                                    after,
+                                    img != NULL ? (img->label[0] != '\0' ? img->label : img->path) : NULL);
+
+    if (probe_image_size(data, data_size, &image_w, &image_h) != 0 || image_w <= 0 || image_h <= 0) {
+        return -1;
+    }
+
+    avail_width = (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8);
+    avail_height = (int)((term_rows > 10 ? term_rows - 5 : term_rows - 2) * 16);
+    if (avail_height < 48) {
+        avail_height = 48;
+    }
+
+    if (image_layout_plan(image_w,
+                          image_h,
+                          avail_width,
+                          avail_height,
+                          16,
+                          (int)(term_rows > 18 ? term_rows / 3 : 4),
+                          kind,
+                          &plan) != 0) {
+        return -1;
+    }
+
+    *width_out = plan.width_px;
+    *height_out = plan.height_px;
+    return 0;
 }
 #endif
 
@@ -665,6 +684,8 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
             unsigned char *data = NULL;
             size_t data_size = 0;
             const char *tail = marker_end + 1;
+            int render_w;
+            int render_h;
 
             if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) == 0 &&
                 data != NULL &&
@@ -681,16 +702,31 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
                     }
                 }
 
-                if (sixel_draw_image_bytes(data,
-                                           data_size,
-                                           (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8),
-                                           estimate_cli_image_height_px(data,
-                                                                        data_size,
-                                                                        term_rows,
-                                                                        term_cols,
-                                                                        (int)((term_cols > 12 ? term_cols - 1 : term_cols) *
-                                                                              8))) != 0) {
+                {
+                    char context_line[PATH_MAX_LEN * 2];
+
+                    render_w = (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8);
+                    render_h = (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16);
+
+                    context_line[0] = '\0';
+                    if (tail != NULL && *tail != '\0') {
+                        snprintf(context_line, sizeof(context_line), "[IMG:%lu] %s", n, tail);
+                    } else {
+                        snprintf(context_line, sizeof(context_line), "[IMG:%lu]", n);
+                    }
+
+                    (void)estimate_cli_image_layout(data,
+                                                    data_size,
+                                                    term_rows,
+                                                    term_cols,
+                                                    context_line,
+                                                    img,
+                                                    &render_w,
+                                                    &render_h);
+
+                    if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
                     printf("[Sixel render failed]\n");
+                    }
                 }
             }
 

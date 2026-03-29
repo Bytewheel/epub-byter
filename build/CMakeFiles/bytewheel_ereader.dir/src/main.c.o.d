@@ -4,6 +4,7 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \

@@ -1,5 +1,6 @@
 #include "ui_sdl.h"
 
+#include "image_layout.h"
 #include "library_actions.h"
 #include "pagination.h"
 #include "reader_position.h"
@@ -1057,13 +1058,14 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
                                       int *rows_out,
                                       int *box_h_out,
                                       int *scaled_w_out,
-                                      int *scaled_h_out) {
+                                      int *scaled_h_out,
+                                      const char *before_text,
+                                      const char *after_text,
+                                      const EpubImage *img) {
     SDL_RWops *rw;
     SDL_Surface *surface;
-    float scale;
-    int draw_h;
-    int rows;
-    int box_h;
+    ImageLayoutPlan plan;
+    ImageLayoutKind kind;
 
     if (rows_out == NULL || box_h_out == NULL || scaled_w_out == NULL || scaled_h_out == NULL ||
         line_h <= 0 || max_width <= 0 || max_height <= 0) {
@@ -1092,35 +1094,26 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
         return -1;
     }
 
-    scale = (float)(max_width - 16) / (float)surface->w;
-    if ((float)(max_height - 16) / (float)surface->h < scale) {
-        scale = (float)(max_height - 16) / (float)surface->h;
-    }
-    if (scale > 1.55f) {
-        scale = 1.55f;
-    }
-    if (scale <= 0.0f) {
-        scale = 0.1f;
+    kind = image_layout_detect_kind(before_text,
+                                    after_text,
+                                    img != NULL ? (img->label[0] != '\0' ? img->label : img->path) : NULL);
+
+    if (image_layout_plan(surface->w,
+                          surface->h,
+                          max_width,
+                          max_height,
+                          line_h,
+                          4,
+                          kind,
+                          &plan) != 0) {
+        SDL_FreeSurface(surface);
+        return -1;
     }
 
-    draw_h = (int)((float)surface->h * scale);
-    if (draw_h < line_h * 3) {
-        draw_h = line_h * 3;
-    }
-
-    box_h = draw_h + line_h / 3;
-    rows = (box_h + line_h - 1) / line_h;
-    if (rows < 3) {
-        rows = 3;
-    }
-    if (rows > 16) {
-        rows = 16;
-    }
-
-    *rows_out = rows;
-    *box_h_out = rows * line_h;
-    *scaled_w_out = (int)((float)surface->w * scale);
-    *scaled_h_out = draw_h;
+    *rows_out = plan.cell_rows;
+    *box_h_out = plan.cell_rows * line_h;
+    *scaled_w_out = plan.width_px;
+    *scaled_h_out = plan.height_px;
     SDL_FreeSurface(surface);
     return 0;
 }
@@ -1757,6 +1750,10 @@ static void render_reader(GuiState *st) {
                 int max_image_box_h;
                 int inline_max_w;
                 int remaining_w;
+                ImageLayoutKind kind;
+                int padding_px;
+                ImageLayoutKind kind_probe;
+                int label_min_w;
 
                 if (reader_runtime_read_image_bytes(&st->runtime, img->path, &bytes, &bytes_size) != 0 ||
                     bytes == NULL || bytes_size == 0) {
@@ -1785,11 +1782,28 @@ static void render_reader(GuiState *st) {
                 }
 
                 inline_max_w = remaining_w;
-                if (inline_max_w > (content_w * 7) / 10) {
-                    inline_max_w = (content_w * 7) / 10;
+                kind_probe = image_layout_detect_kind(before_text,
+                                                      after_text,
+                                                      img->label[0] != '\0' ? img->label : img->path);
+                if (kind_probe == IMAGE_LAYOUT_KIND_FIGURE) {
+                    if (inline_max_w > (content_w * 4) / 5) {
+                        inline_max_w = (content_w * 4) / 5;
+                    }
+                } else {
+                    if (inline_max_w > (content_w * 7) / 10) {
+                        inline_max_w = (content_w * 7) / 10;
+                    }
                 }
                 if (inline_max_w < 180) {
                     inline_max_w = 180;
+                }
+
+                label_min_w = measure_text_width(st->font_small, img->label[0] != '\0' ? img->label : img->path);
+                if (kind_probe == IMAGE_LAYOUT_KIND_TIP && label_min_w > 0) {
+                    int desired = label_min_w + 28;
+                    if (desired > inline_max_w && desired < remaining_w) {
+                        inline_max_w = desired;
+                    }
                 }
 
                 if (estimate_inline_image_rows(bytes,
@@ -1800,18 +1814,36 @@ static void render_reader(GuiState *st) {
                                                &estimated_rows,
                                                &image_box_h,
                                                &scaled_w,
-                                               &scaled_h) != 0) {
+                                               &scaled_h,
+                                               before_text,
+                                               after_text,
+                                               img) != 0) {
                     estimated_rows = 6;
                     image_box_h = line_h * 6;
                 }
 
                 (void)scaled_h;
 
+                kind = image_layout_detect_kind(before_text,
+                                                after_text,
+                                                img->label[0] != '\0' ? img->label : img->path);
+                padding_px = kind == IMAGE_LAYOUT_KIND_FIGURE ? 2 : 6;
+
                 img_box.x = line_x;
                 img_box.y = line_y;
-                img_box.w = scaled_w + 4;
+                img_box.w = scaled_w + padding_px;
                 if (img_box.w > remaining_w) {
                     img_box.w = remaining_w;
+                }
+                if (kind == IMAGE_LAYOUT_KIND_TIP) {
+                    int label_w = measure_text_width(st->font_small,
+                                                     img->label[0] != '\0' ? img->label : img->path);
+                    if (label_w > 0 && img_box.w < label_w + 28) {
+                        img_box.w = label_w + 28;
+                        if (img_box.w > remaining_w) {
+                            img_box.w = remaining_w;
+                        }
+                    }
                 }
                 if (img_box.w < 120) {
                     img_box.w = 120;
@@ -1829,7 +1861,12 @@ static void render_reader(GuiState *st) {
                     if (st->theme_resolved == THEME_MODE_DARK) {
                         image_bg = (SDL_Color){250, 250, 247, 255};
                     }
-                    rounded_box(st->renderer, img_box, 6, image_bg, st->theme.panel_border, 1);
+                    rounded_box(st->renderer,
+                                img_box,
+                                kind == IMAGE_LAYOUT_KIND_FIGURE ? 4 : 6,
+                                image_bg,
+                                st->theme.panel_border,
+                                1);
                 }
 
                 rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
@@ -1849,9 +1886,11 @@ static void render_reader(GuiState *st) {
 
                     SDL_QueryTexture(texture, NULL, NULL, &tw, &th);
                     if (tw > 0 && th > 0) {
-                        image_scale = (float)(img_box.w - 4) / (float)tw;
-                        if (((float)(img_box.h - 4) / (float)th) < image_scale) {
-                            image_scale = (float)(img_box.h - 4) / (float)th;
+                        int inner_pad = kind == IMAGE_LAYOUT_KIND_FIGURE ? 2 : 4;
+
+                        image_scale = (float)(img_box.w - inner_pad) / (float)tw;
+                        if (((float)(img_box.h - inner_pad) / (float)th) < image_scale) {
+                            image_scale = (float)(img_box.h - inner_pad) / (float)th;
                         }
                         if (image_scale > 1.55f) {
                             image_scale = 1.55f;

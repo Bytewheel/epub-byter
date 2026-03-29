@@ -1,6 +1,7 @@
 #include "ui_ncurses.h"
 
 #include "library_actions.h"
+#include "image_layout.h"
 #include "pagination.h"
 #include "reader_position.h"
 #include "reader_runtime.h"
@@ -90,6 +91,9 @@ typedef struct {
     int row;
     int width_px;
     int height_px;
+    int base_rows;
+    char context_before[128];
+    char context_after[128];
 } PendingInlineImage;
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
@@ -478,7 +482,8 @@ static int estimate_ncurses_image_cell_rows(const unsigned char *data,
                                             size_t data_size,
                                             int cols,
                                             int rows,
-                                            int base_rows) {
+                                            int base_rows,
+                                            ImageLayoutKind kind) {
     int image_w = 0;
     int image_h = 0;
     int min_rows;
@@ -505,11 +510,22 @@ static int estimate_ncurses_image_cell_rows(const unsigned char *data,
 
     if (probe_image_size(data, data_size, &image_w, &image_h) == 0 && image_w > 0 && image_h > 0) {
         int width_px = (cols > 20 ? cols - 2 : cols) * 8;
-        float rows_est = ((float)image_h * (float)width_px) / ((float)image_w * 16.0f);
-        target_rows = (int)(rows_est + 0.5f);
+        int height_px = (rows - 6) * 16;
+        ImageLayoutPlan plan;
 
-        if (image_w <= 220 && image_h <= 220 && target_rows > min_rows + 1) {
-            target_rows = min_rows + 1;
+        if (height_px < 48) {
+            height_px = 48;
+        }
+
+        if (image_layout_plan(image_w,
+                              image_h,
+                              width_px,
+                              height_px,
+                              16,
+                              base_rows,
+                              kind,
+                              &plan) == 0) {
+            target_rows = plan.cell_rows;
         }
 
         if (target_rows < min_rows) {
@@ -528,6 +544,7 @@ static int sixel_draw_temp_image_auto(const ReaderRuntime *runtime,
                                       int cols,
                                       int rows,
                                       int base_rows,
+                                      ImageLayoutKind kind,
                                       int *used_rows_out) {
     unsigned char *data = NULL;
     size_t data_size = 0;
@@ -547,7 +564,7 @@ static int sixel_draw_temp_image_auto(const ReaderRuntime *runtime,
     }
 
     width_px = (cols > 20 ? cols - 2 : cols) * 8;
-    cell_rows = estimate_ncurses_image_cell_rows(data, data_size, cols, rows, base_rows);
+    cell_rows = estimate_ncurses_image_cell_rows(data, data_size, cols, rows, base_rows, kind);
     height_px = cell_rows * 16;
 
     rc = sixel_draw_image_bytes(data, data_size, width_px, height_px);
@@ -565,6 +582,7 @@ static int sixel_draw_at_cursor_auto(const ReaderRuntime *runtime,
                                      int cols,
                                      int rows,
                                      int base_rows,
+                                     ImageLayoutKind kind,
                                      int *used_rows_out) {
     int rc;
 
@@ -574,7 +592,7 @@ static int sixel_draw_at_cursor_auto(const ReaderRuntime *runtime,
 
     printf("\x1b" "7\x1b[%d;%dH", row + 1, col + 1);
     fflush(stdout);
-    rc = sixel_draw_temp_image_auto(runtime, img, cols, rows, base_rows, used_rows_out);
+    rc = sixel_draw_temp_image_auto(runtime, img, cols, rows, base_rows, kind, used_rows_out);
     printf("\x1b" "8");
     fflush(stdout);
     return rc;
@@ -825,7 +843,7 @@ static int extra_spacing_for_line(const char *line_text) {
     }
 
     heading_level = heading_level_from_line(line_text);
-    if (heading_level > 0 && heading_level <= 2) {
+    if (heading_level == 1) {
         return 1;
     }
 
@@ -1223,6 +1241,40 @@ static int inline_image_cell_rows(int rows) {
     return 8;
 }
 
+static int ncurses_copy_trimmed(char *dst, size_t dst_size, const char *src) {
+    const char *start;
+    const char *end;
+    size_t n;
+
+    if (dst == NULL || dst_size == 0) {
+        return -1;
+    }
+
+    dst[0] = '\0';
+    if (src == NULL) {
+        return 0;
+    }
+
+    start = src;
+    while (*start != '\0' && isspace((unsigned char)*start)) {
+        start++;
+    }
+
+    end = start + strlen(start);
+    while (end > start && isspace((unsigned char)*(end - 1))) {
+        end--;
+    }
+
+    n = (size_t)(end - start);
+    if (n >= dst_size) {
+        n = dst_size - 1;
+    }
+
+    memcpy(dst, start, n);
+    dst[n] = '\0';
+    return 0;
+}
+
 static int render_reader_page(NcursesState *st) {
     int rows;
     int cols;
@@ -1360,14 +1412,31 @@ static int render_reader_page(NcursesState *st) {
 
                 if (after_text[0] != '\0' && y < rows - 1) {
                     draw_reader_text_line(y, cols, after_text);
-                    y += 1 + extra_spacing_for_line(after_text);
+                    y += 1;
                 }
 
                 if (st->sixel_enabled && pending_count < (sizeof(pending_images) / sizeof(pending_images[0]))) {
+                    char trimmed_before[128];
+                    char trimmed_after[128];
+
+                    (void)ncurses_copy_trimmed(trimmed_before, sizeof(trimmed_before), before_text);
+                    (void)ncurses_copy_trimmed(trimmed_after, sizeof(trimmed_after), after_text);
+
                     pending_images[pending_count].img = img;
                     pending_images[pending_count].row = y;
                     pending_images[pending_count].width_px = width_px;
                     pending_images[pending_count].height_px = height_px;
+                    pending_images[pending_count].base_rows = image_cell_rows;
+                    strncpy(pending_images[pending_count].context_before,
+                            trimmed_before,
+                            sizeof(pending_images[pending_count].context_before) - 1);
+                    pending_images[pending_count]
+                        .context_before[sizeof(pending_images[pending_count].context_before) - 1] = '\0';
+                    strncpy(pending_images[pending_count].context_after,
+                            trimmed_after,
+                            sizeof(pending_images[pending_count].context_after) - 1);
+                    pending_images[pending_count].context_after[sizeof(pending_images[pending_count].context_after) - 1] =
+                        '\0';
                     pending_count++;
                 }
 
@@ -1414,7 +1483,10 @@ static int render_reader_page(NcursesState *st) {
                                             0,
                                             cols,
                                             rows,
-                                            used_rows,
+                                            pending_images[i].base_rows,
+                                            image_layout_detect_kind(pending_images[i].context_before,
+                                                                     pending_images[i].context_after,
+                                                                     pending_images[i].img->label),
                                             &used_rows);
 
             if (next_inline_area_count < (sizeof(next_inline_areas) / sizeof(next_inline_areas[0]))) {
@@ -2285,6 +2357,7 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
             const EpubImage *img = &st->image_entries[st->image_selected];
             int rows;
             int cols;
+            ImageLayoutKind kind;
 
             if (!st->sixel_enabled) {
                 set_status(st, "Sixel disabled via BYTEWHEEL_TUI_SIXEL=0");
@@ -2301,11 +2374,16 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
             printf("\x1b[3;1H");
             fflush(stdout);
 
+            kind = image_layout_detect_kind(NULL,
+                                            NULL,
+                                            img->label[0] != '\0' ? img->label : img->path);
+
             if (sixel_draw_temp_image_auto(&st->runtime,
                                            img,
                                            cols,
                                            rows,
                                            rows > 12 ? rows - 8 : rows,
+                                           kind,
                                            NULL) != 0) {
                 printf("\n[Sixel render failed]\n");
             }
