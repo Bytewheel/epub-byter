@@ -431,8 +431,6 @@ static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const c
         }
         return -1;
     }
-
-    show_current_page(lib, runtime);
     return 0;
 }
 
@@ -502,7 +500,6 @@ static int cli_reader_open_link_picker(Library *lib, ReaderRuntime *runtime) {
         }
     }
 
-    show_current_page(lib, runtime);
     return 0;
 }
 
@@ -607,6 +604,270 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
 
     return 0;
 #endif
+}
+
+static int find_image_marker_in_line(const char *line,
+                                     const char **marker_start_out,
+                                     const char **marker_end_out,
+                                     size_t *index_out) {
+    const char *m;
+    const char *p;
+    char *endp = NULL;
+    unsigned long n;
+
+    if (line == NULL || marker_start_out == NULL || marker_end_out == NULL || index_out == NULL) {
+        return -1;
+    }
+
+    m = strstr(line, "[IMG:");
+    if (m == NULL) {
+        return -1;
+    }
+
+    p = strchr(m, ']');
+    if (p == NULL || p <= m + 5) {
+        return -1;
+    }
+
+    n = strtoul(m + 5, &endp, 10);
+    if (endp != p || n == 0) {
+        return -1;
+    }
+
+    *marker_start_out = m;
+    *marker_end_out = p;
+    *index_out = (size_t)(n - 1);
+    return 0;
+}
+
+static void copy_range_trim(char *dst,
+                            size_t dst_size,
+                            const char *start,
+                            const char *end) {
+    size_t n;
+
+    if (dst == NULL || dst_size == 0) {
+        return;
+    }
+
+    dst[0] = '\0';
+    if (start == NULL || end == NULL || end <= start) {
+        return;
+    }
+
+    while (start < end && isspace((unsigned char)*start)) {
+        start++;
+    }
+    while (end > start && isspace((unsigned char)*(end - 1))) {
+        end--;
+    }
+    if (end <= start) {
+        return;
+    }
+
+    n = (size_t)(end - start);
+    if (n >= dst_size) {
+        n = dst_size - 1;
+    }
+    memcpy(dst, start, n);
+    dst[n] = '\0';
+}
+
+typedef struct {
+    char **lines;
+    size_t count;
+    size_t cap;
+} CliScrollback;
+
+static void cli_scrollback_init(CliScrollback *sb) {
+    if (sb == NULL) {
+        return;
+    }
+
+    sb->lines = NULL;
+    sb->count = 0;
+    sb->cap = 0;
+}
+
+static void cli_scrollback_clear(CliScrollback *sb) {
+    size_t i;
+
+    if (sb == NULL) {
+        return;
+    }
+
+    if (sb->lines != NULL) {
+        for (i = 0; i < sb->count; ++i) {
+            free(sb->lines[i]);
+        }
+    }
+    free(sb->lines);
+    sb->lines = NULL;
+    sb->count = 0;
+    sb->cap = 0;
+}
+
+static int cli_scrollback_push_line(CliScrollback *sb, const char *line) {
+    char **new_lines;
+    char *copy;
+
+    if (sb == NULL || line == NULL) {
+        return -1;
+    }
+
+    if (sb->count == sb->cap) {
+        size_t new_cap = sb->cap == 0 ? 32 : sb->cap * 2;
+        new_lines = (char **)realloc(sb->lines, sizeof(char *) * new_cap);
+        if (new_lines == NULL) {
+            return -1;
+        }
+        sb->lines = new_lines;
+        sb->cap = new_cap;
+    }
+
+    copy = (char *)malloc(strlen(line) + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    memcpy(copy, line, strlen(line) + 1);
+
+    sb->lines[sb->count++] = copy;
+    return 0;
+}
+
+static int cli_scrollback_set_header(CliScrollback *sb,
+                                     const ReaderRuntime *runtime,
+                                     size_t page_idx,
+                                     size_t page_count) {
+    char buf[256];
+
+    if (sb == NULL || runtime == NULL || runtime->book == NULL) {
+        return -1;
+    }
+
+    cli_scrollback_clear(sb);
+
+    if (cli_scrollback_push_line(sb, "") != 0) {
+        return -1;
+    }
+
+    snprintf(buf, sizeof(buf), "=== %s ===", runtime->book->title);
+    if (cli_scrollback_push_line(sb, buf) != 0) {
+        return -1;
+    }
+
+    snprintf(buf,
+             sizeof(buf),
+             "Chapter %zu/%zu | Page %zu/%zu",
+             runtime->pos.chapter + 1,
+             runtime->epub.chapter_count,
+             page_idx + 1,
+             page_count);
+    if (cli_scrollback_push_line(sb, buf) != 0) {
+        return -1;
+    }
+
+    if (cli_scrollback_push_line(sb, "----------------------------------------") != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+static int cli_scrollback_set_footer(CliScrollback *sb) {
+    if (sb == NULL) {
+        return -1;
+    }
+
+    if (cli_scrollback_push_line(sb, "----------------------------------------") != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+static void cli_show_scrollback_window(const CliScrollback *sb, size_t start, size_t page_lines) {
+    size_t i;
+
+    if (sb == NULL || sb->lines == NULL) {
+        return;
+    }
+
+    if (start >= sb->count) {
+        start = sb->count > 0 ? sb->count - 1 : 0;
+    }
+
+    for (i = 0; i < page_lines && start + i < sb->count; ++i) {
+        const char *line = sb->lines[start + i];
+        printf("%s\n", line != NULL ? line : "");
+    }
+}
+
+static int cli_scrollback_mode(const CliScrollback *sb, size_t visible_lines) {
+    char input[64];
+    size_t start = 0;
+    size_t page_lines;
+
+    if (sb == NULL || sb->count == 0) {
+        printf("No scrollback captured yet. Use show first.\n");
+        return 0;
+    }
+
+    page_lines = visible_lines > 2 ? visible_lines - 2 : 10;
+    if (page_lines < 1) {
+        page_lines = 1;
+    }
+
+    while (1) {
+        size_t end = start + page_lines;
+        if (end > sb->count) {
+            end = sb->count;
+        }
+
+        printf("\n-- Scrollback %zu-%zu of %zu --\n", start + 1, end, sb->count);
+        cli_show_scrollback_window(sb, start, page_lines);
+        printf("scrollback> (n next, p prev, t top, b bottom, q quit) ");
+
+        if (fgets(input, sizeof(input), stdin) == NULL) {
+            printf("\n");
+            break;
+        }
+
+        trim_right(input);
+        if (input[0] == '\0' || strcmp(input, "q") == 0 || strcmp(input, "quit") == 0) {
+            break;
+        }
+        if (strcmp(input, "n") == 0 || strcmp(input, "next") == 0) {
+            if (start + page_lines < sb->count) {
+                start += page_lines;
+            }
+            continue;
+        }
+        if (strcmp(input, "p") == 0 || strcmp(input, "prev") == 0) {
+            if (start >= page_lines) {
+                start -= page_lines;
+            } else {
+                start = 0;
+            }
+            continue;
+        }
+        if (strcmp(input, "t") == 0 || strcmp(input, "top") == 0) {
+            start = 0;
+            continue;
+        }
+        if (strcmp(input, "b") == 0 || strcmp(input, "bottom") == 0) {
+            if (sb->count > page_lines) {
+                start = sb->count - page_lines;
+            } else {
+                start = 0;
+            }
+            continue;
+        }
+
+        printf("Unknown scrollback command: %s\n", input);
+    }
+
+    return 0;
 }
 
 static int cmd_is(const char *cmd,
@@ -841,6 +1102,122 @@ static int show_current_page(Library *lib, ReaderRuntime *runtime) {
     return 0;
 }
 
+static int show_current_page_with_scrollback(Library *lib,
+                                             ReaderRuntime *runtime,
+                                             CliScrollback *scrollback,
+                                             const CliImageCache *image_cache) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t max_lines;
+    size_t max_cols;
+    size_t start;
+    size_t page_idx;
+    size_t page_count;
+    PageLayout layout;
+    size_t i;
+    int rc = -1;
+
+    if (runtime == NULL) {
+        return -1;
+    }
+
+    if (runtime->epub.chapter_count == 0) {
+        printf("This EPUB has no readable chapters.\n");
+        return -1;
+    }
+
+    if (reader_runtime_load_current_text(runtime,
+                                         &text,
+                                         &text_len,
+                                         NULL,
+                                         READER_PAGE_CHARS) != 0) {
+        printf("Failed to read chapter %zu.\n", runtime->pos.chapter + 1);
+        return -1;
+    }
+
+    if (print_page(lib, runtime, text, text_len) != 0) {
+        epub_free_text(text);
+        printf("Failed to paginate chapter %zu.\n", runtime->pos.chapter + 1);
+        return -1;
+    }
+
+    if (scrollback == NULL) {
+        epub_free_text(text);
+        return 0;
+    }
+
+    cli_page_dims(&max_lines, &max_cols);
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &start) != 0) {
+        goto cleanup;
+    }
+
+    page_count = pagination_page_count(text, text_len, max_lines, max_cols);
+    page_idx = pagination_page_index(text, text_len, start, max_lines, max_cols);
+
+    if (pagination_layout(text, text_len, start, max_lines, max_cols, &layout) != 0) {
+        goto cleanup;
+    }
+
+    if (cli_scrollback_set_header(scrollback, runtime, page_idx, page_count) != 0) {
+        pagination_free(&layout);
+        goto cleanup;
+    }
+
+    for (i = 0; i < layout.line_count; ++i) {
+        const char *line_text = layout.lines[i];
+        const char *marker_start;
+        const char *marker_end;
+        size_t image_index = 0;
+        char left[PATH_MAX_LEN];
+        char right[PATH_MAX_LEN];
+        char merged[PATH_MAX_LEN * 2];
+
+        if (line_text == NULL) {
+            continue;
+        }
+
+        if (find_image_marker_in_line(line_text, &marker_start, &marker_end, &image_index) == 0) {
+            copy_range_trim(left, sizeof(left), line_text, marker_start);
+            copy_range_trim(right, sizeof(right), marker_end + 1, line_text + strlen(line_text));
+
+            merged[0] = '\0';
+            if (left[0] != '\0') {
+                copy_safe(merged, sizeof(merged), left);
+            }
+            if (right[0] != '\0') {
+                if (merged[0] != '\0') {
+                    strncat(merged, " ", sizeof(merged) - strlen(merged) - 1);
+                }
+                strncat(merged, right, sizeof(merged) - strlen(merged) - 1);
+            }
+
+            if (merged[0] != '\0') {
+                (void)cli_scrollback_push_line(scrollback, merged);
+            }
+
+            if (image_cache != NULL && image_index < image_cache->count) {
+                (void)cli_scrollback_push_line(scrollback, "[Image]");
+            }
+            continue;
+        }
+
+        (void)cli_scrollback_push_line(scrollback, line_text);
+    }
+
+    (void)cli_scrollback_set_footer(scrollback);
+    pagination_free(&layout);
+    rc = 0;
+
+cleanup:
+    epub_free_text(text);
+    return rc;
+}
+
 static void print_reader_help(void) {
     printf("Reader commands:\n");
     printf("  show|s              Show current page\n");
@@ -856,6 +1233,7 @@ static void print_reader_help(void) {
     printf("  index|ix            Jump to index chapter\n");
     printf("  links|ln            Open hyperlink picker\n");
     printf("  images|img          List images in current chapter\n");
+    printf("  scroll|sc           Browse captured page scrollback\n");
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
     printf("                      (images render inline with SIXEL)\n");
 #else
@@ -869,6 +1247,9 @@ static int reader_session(Library *lib, const char *book_id) {
     char line[INPUT_MAX];
     char last_cmd[INPUT_MAX] = "";
     CliImageCache image_cache;
+    CliScrollback scrollback;
+
+    cli_scrollback_init(&scrollback);
 
     if (reader_runtime_open(lib, book_id, &runtime) != 0) {
         printf("Failed to open this EPUB book.\n");
@@ -883,7 +1264,7 @@ static int reader_session(Library *lib, const char *book_id) {
     image_cache.count = 0;
     (void)cli_refresh_images(&runtime, &image_cache);
 
-    show_current_page(lib, &runtime);
+    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
     reader_runtime_save_position(lib, &runtime);
 
     while (1) {
@@ -947,7 +1328,15 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "show", "s", NULL, NULL)) {
-            show_current_page(lib, &runtime);
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+            continue;
+        }
+
+        if (cmd_is(cmd, "scroll", "sc", NULL, NULL)) {
+            size_t lines = 0;
+            size_t cols = 0;
+            cli_page_dims(&lines, &cols);
+            (void)cli_scrollback_mode(&scrollback, lines);
             continue;
         }
 
@@ -1010,7 +1399,7 @@ static int reader_session(Library *lib, const char *book_id) {
             if (chapter_before != runtime.pos.chapter) {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
-            show_current_page(lib, &runtime);
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
         }
 
@@ -1030,7 +1419,7 @@ static int reader_session(Library *lib, const char *book_id) {
             if (chapter_before != runtime.pos.chapter) {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
-            show_current_page(lib, &runtime);
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
         }
 
@@ -1050,7 +1439,7 @@ static int reader_session(Library *lib, const char *book_id) {
             if (chapter_before != runtime.pos.chapter) {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
-            show_current_page(lib, &runtime);
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
         }
 
@@ -1071,7 +1460,7 @@ static int reader_session(Library *lib, const char *book_id) {
                     printf("Failed to jump chapter.\n");
                 } else {
                     (void)cli_refresh_images(&runtime, &image_cache);
-                    show_current_page(lib, &runtime);
+                    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                 }
             }
             continue;
@@ -1124,7 +1513,7 @@ static int reader_session(Library *lib, const char *book_id) {
                     printf("Failed to jump to page.\n");
                 } else {
                     (void)cli_refresh_images(&runtime, &image_cache);
-                    show_current_page(lib, &runtime);
+                    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                 }
             }
 
@@ -1178,7 +1567,7 @@ static int reader_session(Library *lib, const char *book_id) {
                 printf("Bookmark '%s' not found or invalid.\n", args);
             } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
-                show_current_page(lib, &runtime);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             }
             continue;
         }
@@ -1186,6 +1575,7 @@ static int reader_session(Library *lib, const char *book_id) {
         if (cmd_is(cmd, "toc", "t", NULL, NULL)) {
             if (cli_reader_jump_special(lib, &runtime, "toc") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             }
             continue;
         }
@@ -1193,6 +1583,7 @@ static int reader_session(Library *lib, const char *book_id) {
         if (cmd_is(cmd, "index", "ix", NULL, NULL)) {
             if (cli_reader_jump_special(lib, &runtime, "index") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             }
             continue;
         }
@@ -1200,6 +1591,7 @@ static int reader_session(Library *lib, const char *book_id) {
         if (cmd_is(cmd, "links", "ln", NULL, NULL)) {
             cli_reader_open_link_picker(lib, &runtime);
             (void)cli_refresh_images(&runtime, &image_cache);
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
         }
 
@@ -1228,7 +1620,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                              source_chapter,
                                              links[n - 1].href) == 0) {
                     (void)cli_refresh_images(&runtime, &image_cache);
-                    show_current_page(lib, &runtime);
+                    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                     continue;
                 }
                 printf("Failed to open link target.\n");
@@ -1245,6 +1637,7 @@ static int reader_session(Library *lib, const char *book_id) {
         print_reader_help();
     }
 
+    cli_scrollback_clear(&scrollback);
     return 0;
 }
 

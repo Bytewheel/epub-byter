@@ -92,6 +92,15 @@ typedef struct {
     int height_px;
 } PendingInlineImage;
 
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+typedef struct {
+    int row;
+    int col;
+    int rows;
+    int cols;
+} InlineImageArea;
+#endif
+
 enum {
     PROMPT_ADD_BOOK = 1,
     PROMPT_BOOKMARK_NAME = 2,
@@ -462,6 +471,46 @@ static int sixel_draw_at_cursor(const ReaderRuntime *runtime,
     printf("\x1b" "8");
     fflush(stdout);
     return rc;
+}
+
+static void clear_terminal_inline_area(const InlineImageArea *area) {
+    int r;
+
+    if (area == NULL || area->rows <= 0 || area->cols <= 0 || area->row < 0 || area->col < 0) {
+        return;
+    }
+
+    printf("\x1b" "7");
+    for (r = 0; r < area->rows; ++r) {
+        printf("\x1b[%d;%dH\x1b[2K", area->row + r + 1, area->col + 1);
+    }
+    printf("\x1b" "8");
+    fflush(stdout);
+}
+
+static void clear_previous_inline_images(InlineImageArea *areas,
+                                         size_t *area_count_io,
+                                         int rows,
+                                         int cols) {
+    size_t i;
+
+    if (areas == NULL || area_count_io == NULL) {
+        return;
+    }
+
+    if (terminal_is_kitty()) {
+        printf("\x1b_Ga=d,d=A\x1b\\");
+        fflush(stdout);
+    }
+
+    for (i = 0; i < *area_count_io; ++i) {
+        if (areas[i].row >= rows - 1 || areas[i].col >= cols) {
+            continue;
+        }
+        clear_terminal_inline_area(&areas[i]);
+    }
+
+    *area_count_io = 0;
 }
 #endif
 
@@ -928,6 +977,12 @@ static int render_reader_page(NcursesState *st) {
     int y;
     PendingInlineImage pending_images[64];
     size_t pending_count = 0;
+#if defined(BYTEWHEEL_ENABLE_SIXEL)
+    static InlineImageArea prev_inline_areas[128];
+    static size_t prev_inline_area_count = 0;
+    InlineImageArea next_inline_areas[128];
+    size_t next_inline_area_count = 0;
+#endif
 
     getmaxyx(stdscr, rows, cols);
     erase();
@@ -1072,10 +1127,27 @@ static int render_reader_page(NcursesState *st) {
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
     if (st->sixel_enabled) {
+        clear_previous_inline_images(prev_inline_areas, &prev_inline_area_count, rows, cols);
+    }
+
+    if (st->sixel_enabled) {
         for (i = 0; i < pending_count; ++i) {
             if (pending_images[i].row >= rows - 1) {
                 continue;
             }
+
+            if (next_inline_area_count < (sizeof(next_inline_areas) / sizeof(next_inline_areas[0]))) {
+                int est_rows = pending_images[i].height_px > 0 ? (pending_images[i].height_px + 15) / 16 : 6;
+                if (est_rows < 1) {
+                    est_rows = 1;
+                }
+                next_inline_areas[next_inline_area_count].row = pending_images[i].row;
+                next_inline_areas[next_inline_area_count].col = 0;
+                next_inline_areas[next_inline_area_count].rows = est_rows;
+                next_inline_areas[next_inline_area_count].cols = cols;
+                next_inline_area_count++;
+            }
+
             (void)sixel_draw_at_cursor(&st->runtime,
                                        pending_images[i].img,
                                        pending_images[i].row,
@@ -1083,6 +1155,13 @@ static int render_reader_page(NcursesState *st) {
                                        pending_images[i].width_px,
                                        pending_images[i].height_px);
         }
+
+        memcpy(prev_inline_areas,
+               next_inline_areas,
+               next_inline_area_count * sizeof(InlineImageArea));
+        prev_inline_area_count = next_inline_area_count;
+    } else {
+        prev_inline_area_count = 0;
     }
 #endif
 
