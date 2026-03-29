@@ -298,21 +298,28 @@ static int decode_image_bytes_rgb24(const unsigned char *data,
 
     final_surface = rgb;
     if (max_width_px > 0 || max_height_px > 0) {
-        float scale_x = 1.0f;
-        float scale_y = 1.0f;
+        float scale_x = 1000.0f;
+        float scale_y = 1000.0f;
         float scale;
         int target_w;
         int target_h;
 
-        if (max_width_px > 0 && rgb->w > max_width_px) {
+        if (max_width_px > 0) {
             scale_x = (float)max_width_px / (float)rgb->w;
         }
-        if (max_height_px > 0 && rgb->h > max_height_px) {
+        if (max_height_px > 0) {
             scale_y = (float)max_height_px / (float)rgb->h;
         }
 
         scale = scale_x < scale_y ? scale_x : scale_y;
-        if (scale < 1.0f) {
+        if (scale > 1.85f) {
+            scale = 1.85f;
+        }
+        if (scale < 0.10f) {
+            scale = 0.10f;
+        }
+
+        if (scale < 0.99f || scale > 1.01f) {
             target_w = (int)((float)rgb->w * scale);
             target_h = (int)((float)rgb->h * scale);
             if (target_w < 1) {
@@ -1094,16 +1101,16 @@ static int inline_image_cell_rows(int rows) {
     int image_rows;
 
     if (rows < 8) {
-        return 4;
+        return 5;
     }
 
     body_rows = rows - 5;
-    image_rows = body_rows / 2;
-    if (image_rows < 4) {
-        image_rows = 4;
+    image_rows = (body_rows * 3) / 4;
+    if (image_rows < 5) {
+        image_rows = 5;
     }
-    if (image_rows > 14) {
-        image_rows = 14;
+    if (image_rows > 18) {
+        image_rows = 18;
     }
 
     return image_rows;

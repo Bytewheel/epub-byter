@@ -148,6 +148,7 @@ typedef struct {
     SDL_Texture *image_texture;
     int image_texture_w;
     int image_texture_h;
+    int image_texture_opaque_white_bg;
     char image_label[EPUB_IMAGE_LABEL_MAX];
 
     ThemeMode theme_mode;
@@ -639,44 +640,74 @@ static int measure_text_width(TTF_Font *font, const char *text) {
     return w;
 }
 
-static void draw_text_wrapped(SDL_Renderer *r,
-                              TTF_Font *font,
-                              SDL_Color color,
-                              Rect box,
-                              const char *text) {
-    SDL_Surface *surface;
-    SDL_Texture *texture;
-    SDL_Rect dst;
+static int int_clamp(int v, int lo, int hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
 
-    if (font == NULL || text == NULL || text[0] == '\0' || box.w <= 0 || box.h <= 0) {
-        return;
+static int surface_has_dark_opaque_text_like_pixels(SDL_Surface *surface) {
+    Uint8 *pixels;
+    int x;
+    int y;
+    int step_x;
+    int step_y;
+    int checked = 0;
+    int dark_hits = 0;
+
+    if (surface == NULL || surface->w <= 0 || surface->h <= 0 || surface->format == NULL) {
+        return 0;
     }
 
-    surface = TTF_RenderUTF8_Blended_Wrapped(font, text, color, (Uint32)box.w);
-    if (surface == NULL) {
-        return;
+    if (SDL_LockSurface(surface) != 0) {
+        return 0;
     }
 
-    texture = SDL_CreateTextureFromSurface(r, surface);
-    if (texture == NULL) {
-        SDL_FreeSurface(surface);
-        return;
+    pixels = (Uint8 *)surface->pixels;
+    step_x = surface->w > 400 ? surface->w / 200 : 2;
+    step_y = surface->h > 400 ? surface->h / 200 : 2;
+    if (step_x < 1) {
+        step_x = 1;
+    }
+    if (step_y < 1) {
+        step_y = 1;
     }
 
-    dst.x = box.x;
-    dst.y = box.y;
-    dst.w = surface->w;
-    dst.h = surface->h;
-    if (dst.w > box.w) {
-        dst.w = box.w;
-    }
-    if (dst.h > box.h) {
-        dst.h = box.h;
-    }
-    SDL_RenderCopy(r, texture, NULL, &dst);
+    for (y = 0; y < surface->h; y += step_y) {
+        for (x = 0; x < surface->w; x += step_x) {
+            Uint8 r;
+            Uint8 g;
+            Uint8 b;
+            Uint8 a;
+            Uint32 p = 0;
+            Uint8 *ptr;
 
-    SDL_DestroyTexture(texture);
-    SDL_FreeSurface(surface);
+            ptr = pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
+            memcpy(&p, ptr, (size_t)surface->format->BytesPerPixel);
+            SDL_GetRGBA(p, surface->format, &r, &g, &b, &a);
+
+            if (a < 200) {
+                continue;
+            }
+
+            checked++;
+            if (r < 70 && g < 70 && b < 70) {
+                dark_hits++;
+            }
+        }
+    }
+
+    SDL_UnlockSurface(surface);
+
+    if (checked < 200) {
+        return dark_hits > 20;
+    }
+
+    return (dark_hits * 100) / checked >= 3;
 }
 
 static void copy_limited(char *dst, size_t dst_size, const char *src, size_t max_chars) {
@@ -836,6 +867,7 @@ static int draw_reader_visual_text(GuiState *st,
                                    int x,
                                    int y,
                                    int max_w,
+                                   int base_line_h,
                                    const char *line_text,
                                    int *extra_spacing_out) {
     SDL_Color color;
@@ -843,8 +875,11 @@ static int draw_reader_visual_text(GuiState *st,
     const char *text = line_text;
     int text_x = x;
     int pad = 0;
+    TTF_Font *font = NULL;
+    int render_line_h;
+    int needed_extra = 0;
 
-    if (st == NULL || line_text == NULL) {
+    if (st == NULL || line_text == NULL || base_line_h <= 0) {
         return 0;
     }
 
@@ -859,27 +894,62 @@ static int draw_reader_visual_text(GuiState *st,
     }
 
     color = st->theme.ink;
+    font = st->font_main;
     heading_level = heading_level_from_line(line_text);
     if (heading_level > 0) {
         text = line_text + heading_level;
         while (*text == ' ') {
             text++;
         }
+
+        if (heading_level <= 2 && st->font_title != NULL) {
+            font = st->font_title;
+            color = st->theme.accent;
+            pad = heading_level == 1 ? 2 : 1;
+        } else {
+            font = st->font_main;
+            color = st->theme.ink;
+            pad = heading_level >= 3 ? 1 : 0;
+        }
+
         text_x += (heading_level > 1 ? (heading_level - 1) * 6 : 0);
-        pad = heading_level >= 2 ? 1 : 0;
     } else if (starts_with_literal(line_text, "> ")) {
         text_x += 16;
         color = st->theme.soft;
+        font = st->font_main;
+        SDL_SetRenderDrawColor(st->renderer,
+                               st->theme.panel_border.r,
+                               st->theme.panel_border.g,
+                               st->theme.panel_border.b,
+                               200);
+        SDL_RenderDrawLine(st->renderer, x + 8, y + 2, x + 8, y + base_line_h - 2);
     } else if (starts_with_literal(line_text, "Caption: ")) {
-        text_x += 10;
+        text_x += 8;
         color = st->theme.soft;
+        if (st->font_small != NULL) {
+            font = st->font_small;
+        }
+        pad = 1;
     } else if (starts_with_literal(line_text, "* ")) {
         text_x += 12;
     }
 
-    draw_text(st->renderer, st->font_main, color, text_x, y, text);
+    if (font == NULL) {
+        font = st->font_main;
+    }
+
+    draw_text(st->renderer, font, color, text_x, y, text);
+
+    render_line_h = TTF_FontLineSkip(font);
+    if (render_line_h <= 0) {
+        render_line_h = base_line_h;
+    }
+    if (render_line_h > base_line_h) {
+        needed_extra = (render_line_h - base_line_h + base_line_h - 1) / base_line_h;
+    }
+
     if (extra_spacing_out != NULL) {
-        *extra_spacing_out = pad;
+        *extra_spacing_out = needed_extra + pad;
     }
     return 1;
 }
@@ -993,10 +1063,10 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
         return -1;
     }
 
-    *rows_out = 6;
-    *box_h_out = line_h * 6;
-    *scaled_w_out = max_width / 2;
-    *scaled_h_out = line_h * 4;
+    *rows_out = 8;
+    *box_h_out = line_h * 8;
+    *scaled_w_out = (max_width * 3) / 4;
+    *scaled_h_out = line_h * 6;
 
     if (bytes == NULL || bytes_size == 0) {
         return -1;
@@ -1015,29 +1085,29 @@ static int estimate_inline_image_rows(const unsigned char *bytes,
         return -1;
     }
 
-    scale = (float)(max_width - 10) / (float)surface->w;
-    if ((float)(max_height - 10) / (float)surface->h < scale) {
-        scale = (float)(max_height - 10) / (float)surface->h;
+    scale = (float)(max_width - 16) / (float)surface->w;
+    if ((float)(max_height - 16) / (float)surface->h < scale) {
+        scale = (float)(max_height - 16) / (float)surface->h;
     }
-    if (scale > 1.0f) {
-        scale = 1.0f;
+    if (scale > 1.55f) {
+        scale = 1.55f;
     }
     if (scale <= 0.0f) {
         scale = 0.1f;
     }
 
     draw_h = (int)((float)surface->h * scale);
-    if (draw_h < line_h * 2) {
-        draw_h = line_h * 2;
+    if (draw_h < line_h * 3) {
+        draw_h = line_h * 3;
     }
 
-    box_h = draw_h + line_h / 2;
+    box_h = draw_h + line_h / 3;
     rows = (box_h + line_h - 1) / line_h;
-    if (rows < 2) {
-        rows = 2;
+    if (rows < 3) {
+        rows = 3;
     }
-    if (rows > 10) {
-        rows = 10;
+    if (rows > 16) {
+        rows = 16;
     }
 
     *rows_out = rows;
@@ -1643,6 +1713,7 @@ static void render_reader(GuiState *st) {
                                                   line_x,
                                                   line_y,
                                                   content_w,
+                                                  line_h,
                                                   before_text,
                                                   &before_spacing_extra);
                     line_x += before_w + 10;
@@ -1652,6 +1723,7 @@ static void render_reader(GuiState *st) {
                                                   line_x,
                                                   line_y,
                                                   content_w,
+                                                  line_h,
                                                   before_text,
                                                   &before_spacing_extra);
                     line_y += line_h;
@@ -1670,10 +1742,10 @@ static void render_reader(GuiState *st) {
                 SDL_RWops *rw = NULL;
                 SDL_Surface *surface = NULL;
                 SDL_Texture *texture = NULL;
-                int estimated_rows = 6;
-                int image_box_h = line_h * 6;
-                int scaled_w = content_w / 2;
-                int scaled_h = line_h * 4;
+                int estimated_rows = 8;
+                int image_box_h = line_h * 8;
+                int scaled_w = (content_w * 3) / 4;
+                int scaled_h;
                 Rect img_box;
                 int max_image_box_h;
                 int inline_max_w;
@@ -1692,9 +1764,9 @@ static void render_reader(GuiState *st) {
                     continue;
                 }
 
-                max_image_box_h = content_h / 2;
-                if (max_image_box_h < line_h * 2) {
-                    max_image_box_h = line_h * 2;
+                max_image_box_h = (content_h * 2) / 3;
+                if (max_image_box_h < line_h * 3) {
+                    max_image_box_h = line_h * 3;
                 }
 
                 remaining_w = content_x + content_w - line_x;
@@ -1706,11 +1778,11 @@ static void render_reader(GuiState *st) {
                 }
 
                 inline_max_w = remaining_w;
-                if (inline_max_w > content_w / 2) {
-                    inline_max_w = content_w / 2;
+                if (inline_max_w > (content_w * 4) / 5) {
+                    inline_max_w = (content_w * 4) / 5;
                 }
-                if (inline_max_w < 120) {
-                    inline_max_w = 120;
+                if (inline_max_w < 180) {
+                    inline_max_w = 180;
                 }
 
                 if (estimate_inline_image_rows(bytes,
@@ -1726,14 +1798,16 @@ static void render_reader(GuiState *st) {
                     image_box_h = line_h * 6;
                 }
 
+                (void)scaled_h;
+
                 img_box.x = line_x;
                 img_box.y = line_y;
-                img_box.w = scaled_w + 24;
+                img_box.w = scaled_w + 10;
                 if (img_box.w > remaining_w) {
                     img_box.w = remaining_w;
                 }
-                if (img_box.w < 80) {
-                    img_box.w = 80;
+                if (img_box.w < 120) {
+                    img_box.w = 120;
                 }
                 img_box.h = image_box_h;
 
@@ -1742,7 +1816,14 @@ static void render_reader(GuiState *st) {
                     break;
                 }
 
-                rounded_box(st->renderer, img_box, 10, st->theme.card, st->theme.panel_border, 1);
+                {
+                    SDL_Color image_bg;
+                    image_bg = st->theme.card;
+                    if (st->theme_resolved == THEME_MODE_DARK) {
+                        image_bg = (SDL_Color){250, 250, 247, 255};
+                    }
+                    rounded_box(st->renderer, img_box, 8, image_bg, st->theme.panel_border, 1);
+                }
 
                 rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
                 if (rw != NULL) {
@@ -1761,12 +1842,12 @@ static void render_reader(GuiState *st) {
 
                     SDL_QueryTexture(texture, NULL, NULL, &tw, &th);
                     if (tw > 0 && th > 0) {
-                        image_scale = (float)(img_box.w - 10) / (float)tw;
-                        if (((float)(img_box.h - 10) / (float)th) < image_scale) {
-                            image_scale = (float)(img_box.h - 10) / (float)th;
+                        image_scale = (float)(img_box.w - 4) / (float)tw;
+                        if (((float)(img_box.h - 4) / (float)th) < image_scale) {
+                            image_scale = (float)(img_box.h - 4) / (float)th;
                         }
-                        if (image_scale > 1.0f) {
-                            image_scale = 1.0f;
+                        if (image_scale > 1.55f) {
+                            image_scale = 1.55f;
                         }
                         if (image_scale <= 0.0f) {
                             image_scale = 0.1f;
@@ -1803,6 +1884,7 @@ static void render_reader(GuiState *st) {
                                                       after_x,
                                                       line_y,
                                                       (content_x + content_w) - after_x,
+                                                      line_h,
                                                       after_text,
                                                       &after_spacing_extra);
                         y = line_y + (img_box.h > line_h ? img_box.h : line_h) + 8;
@@ -1813,6 +1895,7 @@ static void render_reader(GuiState *st) {
                                                           content_x,
                                                           y,
                                                           content_w,
+                                                          line_h,
                                                           after_text,
                                                           &after_spacing_extra);
                             y += line_h;
@@ -1834,6 +1917,7 @@ static void render_reader(GuiState *st) {
                                                   line_x,
                                                   line_y,
                                                   (content_x + content_w) - line_x,
+                                                  line_h,
                                                   after_text,
                                                   &after_spacing_extra);
                     y = line_y + line_h;
@@ -1845,6 +1929,7 @@ static void render_reader(GuiState *st) {
                                                   content_x,
                                                   y,
                                                   content_w,
+                                                  line_h,
                                                   after_text,
                                                   &after_spacing_extra);
                     y += line_h;
@@ -1862,6 +1947,7 @@ static void render_reader(GuiState *st) {
                                       content_x,
                                       y,
                                       content_w,
+                                      line_h,
                                       line_text,
                                       &line_spacing_extra);
         y += line_h;
@@ -1993,6 +2079,7 @@ static void clear_image_texture(GuiState *st) {
 
     st->image_texture_w = 0;
     st->image_texture_h = 0;
+    st->image_texture_opaque_white_bg = 0;
     st->image_label[0] = '\0';
 }
 
@@ -2059,6 +2146,7 @@ static int open_image_view(GuiState *st, int idx) {
     st->image_texture = SDL_CreateTextureFromSurface(st->renderer, surface);
     st->image_texture_w = surface->w;
     st->image_texture_h = surface->h;
+    st->image_texture_opaque_white_bg = surface_has_dark_opaque_text_like_pixels(surface);
     copy_safe(st->image_label,
               sizeof(st->image_label),
               img->label[0] != '\0' ? img->label : img->path);
@@ -2241,23 +2329,43 @@ static void render_image_view(GuiState *st) {
               108,
               st->image_label[0] != '\0' ? st->image_label : "(image)");
 
-    scale = (float)(panel.w - 32) / (float)st->image_texture_w;
-    if (((float)(panel.h - 64) / (float)st->image_texture_h) < scale) {
-        scale = (float)(panel.h - 64) / (float)st->image_texture_h;
-    }
-    if (scale > 1.0f) {
-        scale = 1.0f;
-    }
-    if (scale <= 0.0f) {
-        scale = 0.1f;
-    }
+    {
+        int inner_x = panel.x + 14;
+        int inner_y = panel.y + 34;
+        int inner_w = panel.w - 28;
+        int inner_h = panel.h - 44;
+        SDL_Color image_bg = st->theme.card;
+        Rect frame;
 
-    draw_w = (int)((float)st->image_texture_w * scale);
-    draw_h = (int)((float)st->image_texture_h * scale);
-    dst.x = panel.x + (panel.w - draw_w) / 2;
-    dst.y = panel.y + 46 + (panel.h - 64 - draw_h) / 2;
-    dst.w = draw_w;
-    dst.h = draw_h;
+        if (st->theme_resolved == THEME_MODE_DARK && st->image_texture_opaque_white_bg) {
+            image_bg = (SDL_Color){252, 252, 248, 255};
+        }
+
+        frame.x = inner_x;
+        frame.y = inner_y;
+        frame.w = inner_w;
+        frame.h = inner_h;
+        rounded_box(st->renderer, frame, 10, image_bg, st->theme.panel_border, 1);
+
+        scale = (float)(inner_w - 6) / (float)st->image_texture_w;
+        if (((float)(inner_h - 6) / (float)st->image_texture_h) < scale) {
+            scale = (float)(inner_h - 6) / (float)st->image_texture_h;
+        }
+
+        if (scale > 1.65f) {
+            scale = 1.65f;
+        }
+        if (scale <= 0.0f) {
+            scale = 0.1f;
+        }
+
+        draw_w = int_clamp((int)((float)st->image_texture_w * scale), 1, inner_w - 2);
+        draw_h = int_clamp((int)((float)st->image_texture_h * scale), 1, inner_h - 2);
+        dst.x = inner_x + (inner_w - draw_w) / 2;
+        dst.y = inner_y + (inner_h - draw_h) / 2;
+        dst.w = draw_w;
+        dst.h = draw_h;
+    }
 
     SDL_RenderCopy(st->renderer, st->image_texture, NULL, &dst);
     render_status_bar(st);

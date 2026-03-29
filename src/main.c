@@ -228,21 +228,28 @@ static int decode_image_bytes_rgb24(const unsigned char *data,
 
     final_surface = rgb;
     if (max_width_px > 0 || max_height_px > 0) {
-        float scale_x = 1.0f;
-        float scale_y = 1.0f;
+        float scale_x = 1000.0f;
+        float scale_y = 1000.0f;
         float scale;
         int target_w;
         int target_h;
 
-        if (max_width_px > 0 && rgb->w > max_width_px) {
+        if (max_width_px > 0) {
             scale_x = (float)max_width_px / (float)rgb->w;
         }
-        if (max_height_px > 0 && rgb->h > max_height_px) {
+        if (max_height_px > 0) {
             scale_y = (float)max_height_px / (float)rgb->h;
         }
 
         scale = scale_x < scale_y ? scale_x : scale_y;
-        if (scale < 1.0f) {
+        if (scale > 1.70f) {
+            scale = 1.70f;
+        }
+        if (scale < 0.10f) {
+            scale = 0.10f;
+        }
+
+        if (scale < 0.99f || scale > 1.01f) {
             target_w = (int)((float)rgb->w * scale);
             target_h = (int)((float)rgb->h * scale);
             if (target_w < 1) {
@@ -590,8 +597,8 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
 
                 if (sixel_draw_image_bytes(data,
                                            data_size,
-                                           (int)((term_cols > 20 ? term_cols - 2 : term_cols) * 8),
-                                           (int)((term_rows > 12 ? term_rows - 8 : term_rows) * 16)) != 0) {
+                                           (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8),
+                                           (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16)) != 0) {
                     printf("[Sixel render failed]\n");
                 }
             }
