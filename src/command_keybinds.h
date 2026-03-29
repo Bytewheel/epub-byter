@@ -6,18 +6,19 @@ static const char *const BW_LIBRARY_COMMAND_WORDS[] = {
 };
 
 static const char *const BW_READER_COMMAND_WORDS[] = {
-    "show",   "s",     "more",  "z",     "next",  "n",      "f",      "prev",   "p",
-    "goto",   "g",     "page",  "pg",    "where", "w",      "mark",   "m",      "marks",
-    "ml",     "jump",  "j",     "toc",   "t",     "index",  "ix",     "links",  "ln",
-    "images", "img",   "scroll", "sc",   "mouse", "ms",     "back",   "b",      "q",
-    "quit",   "exit",  "help",  "h",     "keybinds"
+    "help",   "h",      "show",   "s",      "more",   "z",      "next",   "n",      "f",      "right",
+    "prev",   "p",      "left",   "goto",   "g",      "page",   "pg",     "where",  "w",      "mark",
+    "m",      "b",      "marks",  "ml",     "jump",   "j",      "toc",    "t",      "up",     "down",
+    "index",  "ix",     "i",      "links",  "ln",     "l",      "list",   "images", "img",    "v",
+    "scroll", "sc",     "mouse",  "ms",     "back",   "q",      "quit",   "exit",   "esc",    "keybinds"
 };
 
 static const char *const BW_GUI_COMMAND_WORDS[] = {
     "help", "h", "add", "a", "list", "l", "open", "o", "marks", "m", "quit", "q", "exit",
-    "show", "s", "more", "z", "next", "n", "f", "prev", "p", "goto", "g", "page", "pg",
-    "where", "w", "mark", "jump", "j", "ml", "toc", "t", "index", "ix", "links", "ln", "images", "img",
-    "scroll", "sc", "mouse", "ms", "back", "b", "keybinds"
+    "show", "s", "more", "z", "next", "n", "f", "right", "prev", "p", "left", "up", "down",
+    "goto", "g", "page", "pg", "where", "w", "mark", "b", "jump", "j", "ml", "toc", "t",
+    "index", "ix", "i", "links", "ln", "images", "img", "v", "scroll", "sc", "mouse", "ms",
+    "back", "keybinds", "esc"
 };
 
 #define BW_LIBRARY_COMMAND_WORD_COUNT (sizeof(BW_LIBRARY_COMMAND_WORDS) / sizeof(BW_LIBRARY_COMMAND_WORDS[0]))

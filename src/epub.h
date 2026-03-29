@@ -7,7 +7,7 @@
 #define EPUB_MAX_LINKS 512
 #define EPUB_LINK_LABEL_MAX 192
 #define EPUB_MAX_IMAGES 512
-#define EPUB_IMAGE_LABEL_MAX 192
+#define EPUB_IMAGE_LABEL_MAX 512
 
 typedef struct {
     char label[EPUB_LINK_LABEL_MAX];

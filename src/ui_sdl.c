@@ -656,6 +656,192 @@ static int measure_text_width(TTF_Font *font, const char *text) {
     return w;
 }
 
+static void draw_text_clipped(SDL_Renderer *r,
+                              TTF_Font *font,
+                              SDL_Color color,
+                              int x,
+                              int y,
+                              int max_w,
+                              const char *text) {
+    SDL_Surface *surface;
+    SDL_Texture *texture;
+    SDL_Rect dst;
+    SDL_Rect src;
+
+    if (font == NULL || text == NULL || text[0] == '\0' || max_w <= 0) {
+        return;
+    }
+
+    surface = TTF_RenderUTF8_Blended(font, text, color);
+    if (surface == NULL) {
+        return;
+    }
+
+    texture = SDL_CreateTextureFromSurface(r, surface);
+    if (texture == NULL) {
+        SDL_FreeSurface(surface);
+        return;
+    }
+
+    src.x = 0;
+    src.y = 0;
+    src.w = surface->w > max_w ? max_w : surface->w;
+    src.h = surface->h;
+    dst.x = x;
+    dst.y = y;
+    dst.w = src.w;
+    dst.h = src.h;
+    SDL_RenderCopy(r, texture, &src, &dst);
+
+    SDL_DestroyTexture(texture);
+    SDL_FreeSurface(surface);
+}
+
+static int draw_text_wrapped(SDL_Renderer *r,
+                             TTF_Font *font,
+                             SDL_Color color,
+                             int x,
+                             int y,
+                             int max_w,
+                             int max_lines,
+                             const char *text) {
+    char local[EPUB_IMAGE_LABEL_MAX * 2];
+    char line[EPUB_IMAGE_LABEL_MAX * 2];
+    const char *p;
+    int line_h;
+    int lines_drawn = 0;
+
+    if (font == NULL || text == NULL || text[0] == '\0' || max_w <= 0 || max_lines <= 0) {
+        return 0;
+    }
+
+    copy_safe(local, sizeof(local), text);
+    trim_spaces(local);
+    if (local[0] == '\0') {
+        return 0;
+    }
+
+    line_h = TTF_FontLineSkip(font);
+    if (line_h <= 0) {
+        line_h = 20;
+    }
+
+    p = local;
+    while (*p != '\0' && lines_drawn < max_lines) {
+        const char *line_start = p;
+        const char *last_space = NULL;
+        size_t take = 0;
+        size_t i;
+
+        while (*p != '\0') {
+            size_t cand_take = (size_t)(p - line_start + 1);
+            if (*p == ' ') {
+                last_space = p;
+            }
+            if (cand_take >= sizeof(line)) {
+                break;
+            }
+
+            memcpy(line, line_start, cand_take);
+            line[cand_take] = '\0';
+            if (measure_text_width(font, line) > max_w) {
+                break;
+            }
+
+            take = cand_take;
+            p++;
+        }
+
+        if (take == 0) {
+            size_t low = 1;
+            size_t high = strlen(line_start);
+            if (high >= sizeof(line)) {
+                high = sizeof(line) - 1;
+            }
+            while (low <= high) {
+                size_t mid = low + (high - low) / 2;
+                memcpy(line, line_start, mid);
+                line[mid] = '\0';
+                if (measure_text_width(font, line) <= max_w) {
+                    take = mid;
+                    low = mid + 1;
+                } else {
+                    if (mid == 0) {
+                        break;
+                    }
+                    high = mid - 1;
+                }
+            }
+            if (take == 0) {
+                take = 1;
+            }
+        } else if (*p != '\0' && last_space != NULL && last_space >= line_start) {
+            take = (size_t)(last_space - line_start);
+            p = last_space + 1;
+            while (*p == ' ') {
+                p++;
+            }
+        }
+
+        if (take >= sizeof(line)) {
+            take = sizeof(line) - 1;
+        }
+        for (i = 0; i < take; ++i) {
+            line[i] = line_start[i];
+        }
+        line[take] = '\0';
+        trim_spaces(line);
+        if (line[0] == '\0') {
+            continue;
+        }
+
+        if (lines_drawn == max_lines - 1 && *p != '\0') {
+            char clipped[EPUB_IMAGE_LABEL_MAX * 2];
+            size_t len;
+            copy_safe(clipped, sizeof(clipped), line);
+            len = strlen(clipped);
+            while (len > 0) {
+                char with_ell[EPUB_IMAGE_LABEL_MAX * 2];
+                snprintf(with_ell, sizeof(with_ell), "%s...", clipped);
+                if (measure_text_width(font, with_ell) <= max_w || len <= 1) {
+                    draw_text(r, font, color, x, y + lines_drawn * line_h, with_ell);
+                    break;
+                }
+                clipped[len - 1] = '\0';
+                len--;
+            }
+        } else {
+            draw_text(r, font, color, x, y + lines_drawn * line_h, line);
+        }
+
+        lines_drawn++;
+        while (*p == ' ') {
+            p++;
+        }
+    }
+
+    return lines_drawn;
+}
+
+static void build_command_hint(GuiScreen context_screen,
+                               char *out,
+                               size_t out_size) {
+    if (out == NULL || out_size == 0) {
+        return;
+    }
+
+    if (context_screen == GUI_LIBRARY || context_screen == GUI_FILE_PICKER) {
+        copy_safe(out,
+                  out_size,
+                  "Library: help, add <path>, list, open <id|index>, marks <id|index>, keybinds, quit");
+        return;
+    }
+
+    copy_safe(out,
+              out_size,
+              "Reader: help show where next prev goto page links images mark marks jump toc index back quit keybinds");
+}
+
 static int int_clamp(int v, int lo, int hi) {
     if (v < lo) {
         return lo;
@@ -1457,6 +1643,14 @@ static int compute_page_image_max_draw_width(GuiState *st,
                                              int *scaled_w_out,
                                              int *scaled_h_out,
                                              int *image_box_h_out);
+static int draw_text_wrapped(SDL_Renderer *r,
+                             TTF_Font *font,
+                             SDL_Color color,
+                             int x,
+                             int y,
+                             int max_w,
+                             int max_lines,
+                             const char *text);
 static void ensure_inline_link_map_for_reader(GuiState *st, size_t max_lines, size_t max_cols);
 static void ensure_inline_image_map_for_reader(GuiState *st, size_t max_lines, size_t max_cols);
 
@@ -1811,6 +2005,8 @@ static void open_file_picker(GuiState *st) {
 }
 
 static void open_prompt(GuiState *st, GuiPromptAction action, const char *label) {
+    char hint[320];
+
     st->prompt_action = action;
     st->prompt_return_screen = st->screen;
     st->screen = GUI_PROMPT;
@@ -1818,6 +2014,11 @@ static void open_prompt(GuiState *st, GuiPromptAction action, const char *label)
     st->prompt_buffer[0] = '\0';
     st->prompt_len = 0;
     SDL_StartTextInput();
+
+    if (action == GUI_PROMPT_COMMAND) {
+        build_command_hint(st->prompt_return_screen, hint, sizeof(hint));
+        set_status(st, hint);
+    }
 }
 
 static int path_complete_token(const char *token, char *out, size_t out_size) {
@@ -1974,8 +2175,8 @@ static int command_known_for_context(const char *cmd, GuiScreen context_screen) 
     }
 
     return command_in_word_list(cmd,
-                                BW_GUI_COMMAND_WORDS,
-                                BW_GUI_COMMAND_WORD_COUNT);
+                                BW_READER_COMMAND_WORDS,
+                                BW_READER_COMMAND_WORD_COUNT);
 }
 
 static void open_command_prompt(GuiState *st) {
@@ -2065,7 +2266,9 @@ static int execute_prompt_action(GuiState *st) {
         }
 
         if (strcmp(cmdline, "help") == 0 || strcmp(cmdline, "h") == 0) {
-            set_status(st, "Use keyboard and picker; commands mirror CLI names");
+            char hint[320];
+            build_command_hint(context_screen, hint, sizeof(hint));
+            set_status(st, hint);
             return 0;
         }
 
@@ -2105,7 +2308,8 @@ static int execute_prompt_action(GuiState *st) {
             return 0;
         }
 
-        if ((strcmp(cmdline, "q") == 0 || strcmp(cmdline, "back") == 0 || strcmp(cmdline, "b") == 0) &&
+        if ((strcmp(cmdline, "q") == 0 || strcmp(cmdline, "back") == 0 || strcmp(cmdline, "b") == 0 ||
+             strcmp(cmdline, "esc") == 0) &&
             (context_screen == GUI_LINK_PICKER || context_screen == GUI_IMAGE_PICKER ||
              context_screen == GUI_IMAGE_VIEW)) {
             close_to_reader_from_image_context(st);
@@ -2190,12 +2394,21 @@ static int execute_prompt_action(GuiState *st) {
             return 0;
         }
 
-        if (strcmp(cmdline, "next") == 0 || strcmp(cmdline, "n") == 0 || strcmp(cmdline, "f") == 0) {
+        if (strcmp(cmdline, "next") == 0 || strcmp(cmdline, "n") == 0 || strcmp(cmdline, "f") == 0 ||
+            strcmp(cmdline, "right") == 0) {
             handle_reader_key(st, SDLK_RIGHT, NULL);
             return 0;
         }
-        if (strcmp(cmdline, "prev") == 0 || strcmp(cmdline, "p") == 0) {
+        if (strcmp(cmdline, "prev") == 0 || strcmp(cmdline, "p") == 0 || strcmp(cmdline, "left") == 0) {
             handle_reader_key(st, SDLK_LEFT, NULL);
+            return 0;
+        }
+        if (strcmp(cmdline, "down") == 0) {
+            handle_reader_key(st, SDLK_DOWN, NULL);
+            return 0;
+        }
+        if (strcmp(cmdline, "up") == 0) {
+            handle_reader_key(st, SDLK_UP, NULL);
             return 0;
         }
         if (strcmp(cmdline, "goto") == 0 || strcmp(cmdline, "g") == 0) {
@@ -2307,7 +2520,7 @@ static int execute_prompt_action(GuiState *st) {
             return 0;
         }
 
-        if (strcmp(cmdline, "back") == 0) {
+        if (strcmp(cmdline, "back") == 0 || strcmp(cmdline, "esc") == 0) {
             close_current_book(st);
             return 0;
         }
@@ -2722,16 +2935,6 @@ static void render_reader(GuiState *st) {
                 img_box.w = scaled_w + padding_px;
                 if (img_box.w > remaining_w) {
                     img_box.w = remaining_w;
-                }
-                if (kind == IMAGE_LAYOUT_KIND_TIP) {
-                    int label_w = measure_text_width(st->font_small,
-                                                     img->label[0] != '\0' ? img->label : img->path);
-                    if (label_w > 0 && img_box.w < label_w + 28) {
-                        img_box.w = label_w + 28;
-                        if (img_box.w > remaining_w) {
-                            img_box.w = remaining_w;
-                        }
-                    }
                 }
                 if (img_box.w < 120) {
                     img_box.w = 120;
@@ -3542,6 +3745,7 @@ static void render_image_picker(GuiState *st) {
     int visible;
     int start;
     Rect panel;
+    int text_w;
 
     draw_gradient_bg(st);
 
@@ -3595,7 +3799,17 @@ static void render_image_picker(GuiState *st) {
             rounded_box(st->renderer, row, 12, st->theme.card, st->theme.panel_border, 1);
         }
 
-        draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 10, label);
+        text_w = row.w - 24;
+        if (text_w < 40) {
+            text_w = 40;
+        }
+        draw_text_clipped(st->renderer,
+                          st->font_main,
+                          st->theme.ink,
+                          row.x + 12,
+                          row.y + 10,
+                          text_w,
+                          label);
     }
 
     render_status_bar(st);
@@ -3607,6 +3821,9 @@ static void render_image_view(GuiState *st) {
     int draw_w;
     int draw_h;
     SDL_Rect dst;
+    int label_lines;
+    int line_h;
+    int max_label_lines;
 
     draw_gradient_bg(st);
 
@@ -3624,24 +3841,37 @@ static void render_image_view(GuiState *st) {
     panel.h = st->win_h - 140;
     rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
 
+    line_h = TTF_FontLineSkip(st->font_small);
+    if (line_h <= 0) {
+        line_h = 18;
+    }
+    max_label_lines = (panel.h - 160) / line_h;
+    if (max_label_lines < 1) {
+        max_label_lines = 1;
+    }
+    label_lines = draw_text_wrapped(st->renderer,
+                                    st->font_small,
+                                    st->theme.accent,
+                                    34,
+                                    108,
+                                    panel.w - 48,
+                                    max_label_lines,
+                                    st->image_label[0] != '\0' ? st->image_label : "(image)");
+    if (label_lines < 1) {
+        label_lines = 1;
+    }
+
     if (st->image_texture == NULL || st->image_texture_w <= 0 || st->image_texture_h <= 0) {
         draw_text(st->renderer, st->font_main, st->theme.ink, 36, 140, "No image loaded.");
         render_status_bar(st);
         return;
     }
 
-    draw_text(st->renderer,
-              st->font_small,
-              st->theme.accent,
-              34,
-              108,
-              st->image_label[0] != '\0' ? st->image_label : "(image)");
-
     {
         int inner_x = panel.x + 14;
-        int inner_y = panel.y + 34;
+        int inner_y = panel.y + 14 + label_lines * line_h + 8;
         int inner_w = panel.w - 28;
-        int inner_h = panel.h - 44;
+        int inner_h = panel.y + panel.h - 12 - inner_y;
         SDL_Color image_bg = st->theme.card;
         Rect frame;
 
@@ -3653,6 +3883,9 @@ static void render_image_view(GuiState *st) {
         frame.y = inner_y;
         frame.w = inner_w;
         frame.h = inner_h;
+        if (frame.h < 24) {
+            frame.h = 24;
+        }
         rounded_box(st->renderer, frame, 10, image_bg, st->theme.panel_border, 1);
 
         scale = (float)(inner_w - 6) / (float)st->image_texture_w;
@@ -3713,7 +3946,7 @@ static void open_toc_or_index(GuiState *st, const char *kind) {
 }
 
 static void render_prompt_overlay(GuiState *st) {
-    Rect panel = {st->win_w / 2 - 280, st->win_h / 2 - 98, 560, 196};
+    Rect panel = {st->win_w / 2 - 340, st->win_h / 2 - 120, 680, 240};
     char line[PATH_MAX_LEN + 8];
 
     if (st->prompt_return_screen == GUI_READER) {
@@ -3748,8 +3981,21 @@ static void render_prompt_overlay(GuiState *st) {
               panel.y + 46,
               "Enter confirm | Esc cancel | Backspace delete");
 
+    if (st->prompt_action == GUI_PROMPT_COMMAND) {
+        char hint[320];
+        build_command_hint(st->prompt_return_screen, hint, sizeof(hint));
+        draw_text_wrapped(st->renderer,
+                          st->font_small,
+                          st->theme.accent,
+                          panel.x + 16,
+                          panel.y + 68,
+                          panel.w - 32,
+                          3,
+                          hint);
+    }
+
     snprintf(line, sizeof(line), "> %s", st->prompt_buffer);
-    draw_text(st->renderer, st->font_main, st->theme.ink, panel.x + 16, panel.y + 92, line);
+    draw_text(st->renderer, st->font_main, st->theme.ink, panel.x + 16, panel.y + 116, line);
 
     render_status_bar(st);
 }
@@ -4867,10 +5113,10 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
                                 char completed[PATH_MAX_LEN];
                                 const char *const *words = is_library_prompt_context(st.prompt_return_screen)
                                                                ? BW_LIBRARY_COMMAND_WORDS
-                                                               : BW_GUI_COMMAND_WORDS;
+                                                               : BW_READER_COMMAND_WORDS;
                                 size_t word_count = is_library_prompt_context(st.prompt_return_screen)
                                                         ? BW_LIBRARY_COMMAND_WORD_COUNT
-                                                        : BW_GUI_COMMAND_WORD_COUNT;
+                                                        : BW_READER_COMMAND_WORD_COUNT;
                                 if (complete_from_words(local,
                                                         words,
                                                         word_count,

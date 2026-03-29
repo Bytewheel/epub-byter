@@ -56,6 +56,9 @@ static int find_image_marker_in_line(const char *line,
                                      const char **marker_start_out,
                                      const char **marker_end_out,
                                      size_t *index_out);
+static const char *display_image_label(const EpubImage *img,
+                                       char *buf,
+                                       size_t buf_size);
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
 static int init_sixel_image_backend(void) {
@@ -1075,7 +1078,8 @@ static int cli_show_images(const CliImageCache *cache) {
     printf("\nImages in chapter (%zu):\n", cache->count);
     for (i = 0; i < cache->count; ++i) {
         const EpubImage *img = &cache->entries[i];
-        const char *label = img->label[0] != '\0' ? img->label : img->path;
+        char label_buf[EPUB_IMAGE_LABEL_MAX * 2 + 8];
+        const char *label = display_image_label(img, label_buf, sizeof(label_buf));
         printf("  %3zu) %s\n", i + 1, label);
     }
 
@@ -1111,8 +1115,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         return -1;
     }
 
-    base_w = (int)((term_cols > 2 ? term_cols - 1 : term_cols) * 8);
-    base_h = (int)((term_rows > 3 ? term_rows - 1 : term_rows) * 16);
+    base_w = (int)(term_cols * 8);
+    base_h = (int)(term_rows * 16);
     render_w = base_w;
     render_h = base_h;
 
@@ -1133,7 +1137,11 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     }
 
     printf("\x1b[2J\x1b[H");
-    printf("Image: %s\n\n", img->label[0] != '\0' ? img->label : img->path);
+    printf("Image: %s\n", img->label[0] != '\0' ? img->label : img->path);
+    if (img->alt[0] != '\0' && strcmp(img->alt, img->label) != 0) {
+        printf("Alt: %s\n", img->alt);
+    }
+    printf("\n");
 
     if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
         printf("[Image render failed]\n");
@@ -1144,6 +1152,47 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     printf("\x1b[2J\x1b[H");
     return 0;
 #endif
+}
+
+static const char *display_image_label(const EpubImage *img,
+                                       char *buf,
+                                       size_t buf_size) {
+    const char *label;
+
+    if (img == NULL || buf == NULL || buf_size == 0) {
+        return "";
+    }
+
+    label = img->label[0] != '\0' ? img->label : img->path;
+    if (label == NULL || label[0] == '\0') {
+        label = img->path;
+    }
+    if ((label == NULL || label[0] == '\0') && img->alt[0] != '\0') {
+        label = img->alt;
+    }
+
+    copy_safe(buf, buf_size, label != NULL ? label : "");
+    trim_right(buf);
+    {
+        char *trimmed = trim_left(buf);
+        if (trimmed != buf) {
+            memmove(buf, trimmed, strlen(trimmed) + 1);
+        }
+    }
+
+    if (img->alt[0] != '\0') {
+        size_t current_len;
+        if (buf[0] == '\0') {
+            copy_safe(buf, buf_size, img->alt);
+        } else if (strstr(buf, img->alt) == NULL) {
+            current_len = strlen(buf);
+            if (current_len + 3 < buf_size) {
+                snprintf(buf + current_len, buf_size - current_len, " | %s", img->alt);
+            }
+        }
+    }
+
+    return buf;
 }
 
 static int find_image_marker_on_current_page(const ReaderRuntime *runtime,
@@ -1788,6 +1837,14 @@ static int cli_complete_reader_input(const char *line,
                             out_size)) {
         return strcmp(out, line) != 0;
     }
+
+    if (complete_from_words(trimmed,
+                            BW_GUI_COMMAND_WORDS,
+                            BW_GUI_COMMAND_WORD_COUNT,
+                            out,
+                            out_size)) {
+        return strcmp(out, line) != 0;
+    }
     return 0;
 }
 
@@ -2281,7 +2338,8 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
     printf("\nImages on current page (%zu):\n", page_image_count);
     for (i = 0; i < page_image_count; ++i) {
         const EpubImage *img = page_images[i];
-        const char *label = img->label[0] != '\0' ? img->label : img->path;
+        char label_buf[EPUB_IMAGE_LABEL_MAX * 2 + 8];
+        const char *label = display_image_label(img, label_buf, sizeof(label_buf));
         printf("  %3zu) %s\n", i + 1, label);
     }
 
@@ -2703,18 +2761,19 @@ static void print_reader_help(void) {
     printf("Reader commands:\n");
     printf("  show|s              Show current page\n");
     printf("  more|z              Quick view captured scrollback\n");
-    printf("  next|n|f            Next page (or chapter)\n");
-    printf("  prev|p              Previous page (or chapter)\n");
+    printf("  next|n|f|right      Next page (or chapter)\n");
+    printf("  prev|p|left         Previous page (or chapter)\n");
+    printf("  up/down             Previous/next chapter\n");
     printf("  goto|g <chapter>    Jump to chapter number\n");
     printf("  page|pg <num>       Jump to page within chapter\n");
     printf("  where|w             Show current position\n");
-    printf("  mark|m <name>       Save bookmark at current spot\n");
+    printf("  mark|m|b <name>     Save bookmark at current spot\n");
     printf("  marks|ml            List bookmarks for this book\n");
     printf("  jump|j <name>       Jump to bookmark\n");
     printf("  toc|t               Jump to table of contents\n");
-    printf("  index|ix            Jump to index chapter\n");
-    printf("  links|ln            Open link picker (c toggles page/chapter scope)\n");
-    printf("  images|img          List page images; pick one for fullscreen, then return to page\n");
+    printf("  index|ix|i          Jump to index chapter\n");
+    printf("  links|ln|l|list     Open link picker (c toggles page/chapter scope)\n");
+    printf("  images|img|v        List page images; pick one for fullscreen, then return to page\n");
     printf("  scroll|sc           Browse captured page scrollback\n");
     printf("  mouse|ms            Mouse support is unavailable in plain CLI\n");
     printf("  keybinds            Show shared CLI/GUI keybind map\n");
@@ -2723,7 +2782,7 @@ static void print_reader_help(void) {
 #else
     printf("                      (SIXEL disabled at build)\n");
 #endif
-    printf("  back|b|q            Return to library view\n");
+    printf("  back|q|esc          Return to library view\n");
 }
 
 static void print_shared_keybinds_help(void) {
@@ -2907,7 +2966,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "next", "n", NULL, NULL)) {
+        if (cmd_is(cmd, "next", "n", NULL, NULL) || strcmp(cmd, "right") == 0) {
             size_t max_lines;
             size_t max_cols;
             int rc;
@@ -2947,7 +3006,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "prev", "p", NULL, NULL)) {
+        if (cmd_is(cmd, "prev", "p", NULL, NULL) || strcmp(cmd, "left") == 0) {
             size_t max_lines;
             size_t max_cols;
             int rc;
@@ -3045,7 +3104,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "mark", "m", NULL, NULL)) {
+        if (cmd_is(cmd, "mark", "m", NULL, NULL) || strcmp(cmd, "b") == 0) {
             if (args[0] == '\0') {
                 printf("Usage: mark <bookmark-name>\n");
                 continue;
@@ -3105,7 +3164,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "index", "ix", NULL, NULL)) {
+        if (cmd_is(cmd, "index", "ix", NULL, NULL) || strcmp(cmd, "i") == 0) {
             cli_generate_special_nav_links(lib, &runtime, "index", "index");
             if (cli_reader_jump_special(lib, &runtime, "index") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
@@ -3114,7 +3173,36 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "links", "ln", NULL, NULL)) {
+        if (strcmp(cmd, "down") == 0) {
+            size_t next = runtime.pos.chapter + 1;
+            if (next >= runtime.epub.chapter_count) {
+                printf("Already at last chapter.\n");
+                continue;
+            }
+            if (reader_runtime_goto_chapter(lib, &runtime, next) != 0) {
+                printf("Failed to open next chapter.\n");
+            } else {
+                (void)cli_refresh_images(&runtime, &image_cache);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+            }
+            continue;
+        }
+
+        if (strcmp(cmd, "up") == 0) {
+            if (runtime.pos.chapter == 0) {
+                printf("Already at first chapter.\n");
+                continue;
+            }
+            if (reader_runtime_goto_chapter(lib, &runtime, runtime.pos.chapter - 1) != 0) {
+                printf("Failed to open previous chapter.\n");
+            } else {
+                (void)cli_refresh_images(&runtime, &image_cache);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+            }
+            continue;
+        }
+
+        if (cmd_is(cmd, "links", "ln", NULL, NULL) || strcmp(cmd, "l") == 0 || strcmp(cmd, "list") == 0) {
             size_t max_lines = 0;
             size_t max_cols = 0;
             cli_page_dims(&max_lines, &max_cols);
@@ -3128,7 +3216,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "images", "img", NULL, NULL)) {
+        if (cmd_is(cmd, "images", "img", NULL, NULL) || strcmp(cmd, "v") == 0) {
             size_t term_rows = 0;
             size_t term_cols = 0;
             size_t max_lines = 0;
@@ -3178,7 +3266,7 @@ static int reader_session(Library *lib, const char *book_id) {
             }
         }
 
-        if (cmd_is(cmd, "back", "b", NULL, NULL) || strcmp(cmd, "q") == 0) {
+        if (strcmp(cmd, "back") == 0 || strcmp(cmd, "q") == 0 || strcmp(cmd, "esc") == 0) {
             reader_runtime_save_position(lib, &runtime);
             break;
         }
