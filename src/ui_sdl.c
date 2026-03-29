@@ -158,6 +158,11 @@ typedef struct {
     size_t page_image_count;
     int image_selected;
     int image_scroll;
+    int hover_book;
+    SDL_Texture *hover_cover_texture;
+    int hover_cover_w;
+    int hover_cover_h;
+    int hover_cover_book_index;
     SDL_Texture *image_texture;
     int image_texture_w;
     int image_texture_h;
@@ -1653,6 +1658,7 @@ static int open_image_view(GuiState *st, int idx);
 static int open_image_picker(GuiState *st);
 static int open_link_picker(GuiState *st);
 static void clear_image_texture(GuiState *st);
+static int build_hover_cover_texture(GuiState *st, int book_idx);
 static void close_to_reader_from_image_context(GuiState *st);
 static void open_toc_or_index(GuiState *st, const char *kind);
 static void open_selected_book(GuiState *st);
@@ -2605,6 +2611,7 @@ static void render_library(GuiState *st) {
     int visible_rows;
     int start;
     Rect panel;
+    int focus_idx;
 
     draw_gradient_bg(st);
 
@@ -2640,9 +2647,11 @@ static void render_library(GuiState *st) {
         st->selected = (int)st->lib->count - 1;
     }
 
+    focus_idx = st->hover_book >= 0 && (size_t)st->hover_book < st->lib->count ? st->hover_book : st->selected;
+
     top_y = 112;
-    row_h = 60;
-    visible_rows = (st->win_h - 190) / row_h;
+    row_h = 64;
+    visible_rows = (st->win_h - 176) / row_h;
     if (visible_rows < 1) {
         visible_rows = 1;
     }
@@ -2661,7 +2670,7 @@ static void render_library(GuiState *st) {
     for (i = 0; i < visible_rows && (size_t)(start + i) < st->lib->count; ++i) {
         int idx = start + i;
         int y = top_y + i * row_h;
-        Rect row = {34, y, st->win_w - 430, row_h - 10};
+        Rect row = {34, y, st->win_w - 430, row_h - 8};
         BookRecord *book = &st->lib->books[idx];
         char title[96];
         char meta[128];
@@ -2669,7 +2678,7 @@ static void render_library(GuiState *st) {
         copy_limited(title, sizeof(title), book->title, 60);
         snprintf(meta, sizeof(meta), "%s  |  bookmarks: %zu", book->author, book->bookmark_count);
 
-        if (idx == st->selected) {
+        if (idx == focus_idx) {
             rounded_box(st->renderer, row, 14, st->theme.card_active, st->theme.card_border, 1);
         } else {
             rounded_box(st->renderer, row, 14, st->theme.card, st->theme.panel_border, 1);
@@ -2680,21 +2689,54 @@ static void render_library(GuiState *st) {
     }
 
     {
-        BookRecord *selected = &st->lib->books[st->selected];
+        BookRecord *selected = &st->lib->books[focus_idx];
         char info[256];
-        Rect info_box = {st->win_w - 374, 110, 338, 176};
+        Rect info_box = {st->win_w - 374, 110, 338, 250};
+        Rect cover_box = {info_box.x + 14, info_box.y + 44, 92, 132};
 
         rounded_box(st->renderer, info_box, 16, st->theme.card, st->theme.card_border, 1);
 
-        draw_text(st->renderer, st->font_main, st->theme.ink, info_box.x + 14, info_box.y + 12, "Selected Book");
-        copy_limited(info, sizeof(info), selected->title, 44);
-        draw_text(st->renderer, st->font_small, st->theme.ink, info_box.x + 14, info_box.y + 46, info);
-        copy_limited(info, sizeof(info), selected->author, 44);
-        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 68, info);
-        copy_limited(info, sizeof(info), selected->id, 44);
-        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 90, info);
-        copy_limited(info, sizeof(info), selected->last_cfi, 44);
-        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 112, info);
+        draw_text(st->renderer, st->font_main, st->theme.ink, info_box.x + 14, info_box.y + 12, "Book Preview");
+
+        rounded_box(st->renderer, cover_box, 8, st->theme.panel, st->theme.panel_border, 1);
+        if (build_hover_cover_texture(st, focus_idx) == 0 && st->hover_cover_texture != NULL &&
+            st->hover_cover_w > 0 && st->hover_cover_h > 0) {
+            SDL_Rect dst;
+            float scale = (float)cover_box.w / (float)st->hover_cover_w;
+            float scale_h = (float)cover_box.h / (float)st->hover_cover_h;
+            if (scale_h < scale) {
+                scale = scale_h;
+            }
+            if (scale <= 0.0f) {
+                scale = 0.1f;
+            }
+            dst.w = (int)((float)st->hover_cover_w * scale);
+            dst.h = (int)((float)st->hover_cover_h * scale);
+            if (dst.w < 1) {
+                dst.w = 1;
+            }
+            if (dst.h < 1) {
+                dst.h = 1;
+            }
+            dst.x = cover_box.x + (cover_box.w - dst.w) / 2;
+            dst.y = cover_box.y + (cover_box.h - dst.h) / 2;
+            SDL_RenderCopy(st->renderer, st->hover_cover_texture, NULL, &dst);
+        } else {
+            draw_text(st->renderer, st->font_small, st->theme.soft, cover_box.x + 10, cover_box.y + 54, "No cover");
+        }
+
+        copy_limited(info, sizeof(info), selected->title, 36);
+        draw_text(st->renderer, st->font_small, st->theme.ink, info_box.x + 118, info_box.y + 48, info);
+        copy_limited(info, sizeof(info), selected->author, 36);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 118, info_box.y + 70, info);
+        snprintf(info, sizeof(info), "Bookmarks: %zu", selected->bookmark_count);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 118, info_box.y + 92, info);
+        copy_limited(info, sizeof(info), selected->id, 36);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 118, info_box.y + 114, info);
+        copy_limited(info, sizeof(info), selected->path, 42);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 188, info);
+        copy_limited(info, sizeof(info), selected->last_cfi, 42);
+        draw_text(st->renderer, st->font_small, st->theme.soft, info_box.x + 14, info_box.y + 210, info);
     }
 
     render_status_bar(st);
@@ -2983,7 +3025,7 @@ static void render_reader(GuiState *st) {
                     img_box.h = scaled_h + (kind == IMAGE_LAYOUT_KIND_FIGURE ? 4 : 12);
                 }
 
-                if (line_y + image_box_h > page.y + page.h - 12) {
+                if (line_y + img_box.h > page.y + page.h - 12) {
                     epub_free_bytes(bytes);
                     break;
                 }
@@ -3395,6 +3437,85 @@ static void clear_image_texture(GuiState *st) {
     st->image_texture_h = 0;
     st->image_texture_opaque_white_bg = 0;
     st->image_label[0] = '\0';
+}
+
+static void clear_hover_cover_texture(GuiState *st) {
+    if (st == NULL) {
+        return;
+    }
+
+    if (st->hover_cover_texture != NULL) {
+        SDL_DestroyTexture(st->hover_cover_texture);
+        st->hover_cover_texture = NULL;
+    }
+    st->hover_cover_w = 0;
+    st->hover_cover_h = 0;
+    st->hover_cover_book_index = -1;
+}
+
+static int build_hover_cover_texture(GuiState *st, int book_idx) {
+    ReaderRuntime tmp;
+    unsigned char *bytes = NULL;
+    size_t bytes_size = 0;
+    SDL_RWops *rw = NULL;
+    SDL_Surface *surface = NULL;
+
+    if (st == NULL || st->renderer == NULL || book_idx < 0 || (size_t)book_idx >= st->lib->count) {
+        return -1;
+    }
+
+    if (st->hover_cover_texture != NULL && st->hover_cover_book_index == book_idx) {
+        return 0;
+    }
+
+    clear_hover_cover_texture(st);
+    memset(&tmp, 0, sizeof(tmp));
+
+    if (reader_runtime_open(st->lib, st->lib->books[book_idx].id, &tmp) != 0) {
+        return -1;
+    }
+
+    if (tmp.epub.chapter_count == 0) {
+        return -1;
+    }
+
+    if (reader_runtime_collect_images(&tmp, st->image_entries, EPUB_MAX_IMAGES, &st->image_count) != 0 ||
+        st->image_count == 0) {
+        return -1;
+    }
+
+    if (reader_runtime_read_image_bytes(&tmp,
+                                        st->image_entries[0].path,
+                                        &bytes,
+                                        &bytes_size) != 0 ||
+        bytes == NULL || bytes_size == 0) {
+        epub_free_bytes(bytes);
+        return -1;
+    }
+
+    rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
+    if (rw != NULL) {
+        surface = IMG_Load_RW(rw, 1);
+    }
+
+    epub_free_bytes(bytes);
+    if (surface == NULL) {
+        return -1;
+    }
+
+    st->hover_cover_texture = SDL_CreateTextureFromSurface(st->renderer, surface);
+    st->hover_cover_w = surface->w;
+    st->hover_cover_h = surface->h;
+    SDL_FreeSurface(surface);
+
+    if (st->hover_cover_texture == NULL) {
+        st->hover_cover_w = 0;
+        st->hover_cover_h = 0;
+        return -1;
+    }
+
+    st->hover_cover_book_index = book_idx;
+    return 0;
 }
 
 static void close_to_reader_from_image_context(GuiState *st) {
@@ -4859,6 +4980,7 @@ static void handle_library_mouse(GuiState *st, const SDL_Event *e) {
     }
 
     st->selected = idx;
+    st->hover_book = idx;
     if (e->button.clicks >= 2) {
         open_selected_book(st);
     }
@@ -5033,6 +5155,8 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
     st.win_w = 1200;
     st.win_h = 760;
     st.theme_mode = parse_theme_mode(theme_override);
+    st.hover_book = -1;
+    st.hover_cover_book_index = -1;
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL init failed: %s\n", SDL_GetError());
@@ -5261,6 +5385,11 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
                 } else if (st.screen == GUI_IMAGE_VIEW) {
                     handle_image_view_mouse(&st, &e);
                 }
+            } else if (e.type == SDL_MOUSEMOTION) {
+                if (st.screen == GUI_LIBRARY) {
+                    int idx = library_row_at(&st, e.motion.x, e.motion.y);
+                    st.hover_book = idx;
+                }
             }
         }
 
@@ -5290,6 +5419,7 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
 
     reader_clear_cache(&st);
     clear_image_texture(&st);
+    clear_hover_cover_texture(&st);
     library_save(lib);
 
     if (st.font_title != NULL) {

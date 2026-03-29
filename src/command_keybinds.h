@@ -6,9 +6,9 @@ static const char *const BW_LIBRARY_COMMAND_WORDS[] = {
 };
 
 static const char *const BW_READER_COMMAND_WORDS[] = {
-    "help",   "h",      "show",   "s",      "more",   "z",      "next",   "n",      "f",      "right",
-    "prev",   "p",      "left",   "goto",   "g",      "page",   "pg",     "where",  "w",      "mark",
-    "m",      "b",      "marks",  "ml",     "jump",   "j",      "toc",    "t",      "up",     "down",
+    "help",   "h",      "show",   "s",      "more",   "z",      "next",   "n",      "f",      "prev",
+    "p",      "goto",   "g",      "page",   "pg",     "where",  "w",      "mark",   "m",      "b",
+    "marks",  "ml",     "jump",   "j",      "toc",    "t",      "up",     "down",
     "index",  "ix",     "i",      "links",  "ln",     "l",      "list",   "images", "img",    "v",
     "scroll", "sc",     "mouse",  "ms",     "back",   "q",      "quit",   "exit",   "esc",    "keybinds"
 };

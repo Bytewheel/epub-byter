@@ -55,6 +55,8 @@ typedef struct {
 typedef struct {
     int row_start;
     int row_end;
+    int col_start;
+    int col_end;
     size_t link_idx;
 } CliPageLinkHit;
 
@@ -952,17 +954,64 @@ static int line_matches_link(const char *line_text,
     return 0;
 }
 
+static void estimate_link_column_span(const char *line_text,
+                                      const EpubLink *link,
+                                      int *col_start_out,
+                                      int *col_end_out) {
+    const char *label;
+    const char *p;
+    size_t len;
+
+    if (col_start_out != NULL) {
+        *col_start_out = 1;
+    }
+    if (col_end_out != NULL) {
+        *col_end_out = 200;
+    }
+    if (line_text == NULL || link == NULL) {
+        return;
+    }
+
+    label = link->label[0] != '\0' ? link->label : link->href;
+    if (label == NULL || label[0] == '\0') {
+        return;
+    }
+
+    p = strstr(line_text, label);
+    if (p == NULL) {
+        return;
+    }
+
+    len = strlen(label);
+    if (len == 0) {
+        return;
+    }
+
+    if (col_start_out != NULL) {
+        *col_start_out = (int)(p - line_text) + 1;
+    }
+    if (col_end_out != NULL) {
+        *col_end_out = (int)(p - line_text + len + 1);
+    }
+}
+
 static void reset_cli_page_link_map(void) {
     memset(&g_cli_page_link_map, 0, sizeof(g_cli_page_link_map));
 }
 
-static void record_cli_page_link_hit(int row_start, int row_end, size_t link_idx) {
+static void record_cli_page_link_hit(int row_start,
+                                     int row_end,
+                                     int col_start,
+                                     int col_end,
+                                     size_t link_idx) {
     if (g_cli_page_link_map.hit_count >= CLI_LINK_PICKER_LIMIT) {
         return;
     }
 
     g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].row_start = row_start;
     g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].row_end = row_end;
+    g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].col_start = col_start;
+    g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].col_end = col_end;
     g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].link_idx = link_idx;
     g_cli_page_link_map.hit_count++;
 }
@@ -972,12 +1021,17 @@ static int open_cli_link_by_index(Library *lib,
                                   const char *source_chapter,
                                   const EpubLink *links,
                                   size_t link_count,
-                                  size_t idx) {
+                                  size_t idx,
+                                  int *navigated_out) {
     const char *href;
     int external = 0;
 
     if (runtime == NULL || links == NULL || idx >= link_count) {
         return -1;
+    }
+
+    if (navigated_out != NULL) {
+        *navigated_out = 0;
     }
 
     href = links[idx].href;
@@ -986,7 +1040,7 @@ static int open_cli_link_by_index(Library *lib,
         external = 1;
     }
 
-    if (source_chapter == NULL || source_chapter[0] == '\0') {
+    if (!external && (source_chapter == NULL || source_chapter[0] == '\0')) {
         printf("Missing source chapter for internal link.\n");
         return -1;
     }
@@ -1001,6 +1055,8 @@ static int open_cli_link_by_index(Library *lib,
 
     if (external) {
         printf("Opened external link in browser.\n");
+    } else if (navigated_out != NULL) {
+        *navigated_out = 1;
     }
 
     return 0;
@@ -1008,21 +1064,35 @@ static int open_cli_link_by_index(Library *lib,
 
 static int open_cli_link_from_mouse_sequence(const char *line,
                                              Library *lib,
-                                             ReaderRuntime *runtime) {
+                                             ReaderRuntime *runtime,
+                                             int *navigated_out) {
     int b = -1;
     int x = -1;
     int y = -1;
+    char action = '\0';
     const char *p = line;
     size_t i;
     size_t best_i = (size_t)-1;
+    int navigated = 0;
+
+    if (navigated_out != NULL) {
+        *navigated_out = 0;
+    }
 
     if (line == NULL || lib == NULL || runtime == NULL) {
         return 0;
     }
 
-    if (sscanf(p, "\x1b[<%d;%d;%dm", &b, &x, &y) != 3 &&
-        sscanf(p, "\x1b[<%d;%d;%dM", &b, &x, &y) != 3) {
+    if (sscanf(p, "\x1b[<%d;%d;%d%c", &b, &x, &y, &action) != 4) {
         return 0;
+    }
+
+    if (action != 'M') {
+        return 1;
+    }
+
+    if ((b & 3) != 0) {
+        return 1;
     }
 
     if (x < 1 || y < 1) {
@@ -1034,7 +1104,8 @@ static int open_cli_link_from_mouse_sequence(const char *line,
     }
 
     for (i = 0; i < g_cli_page_link_map.hit_count; ++i) {
-        if (y >= g_cli_page_link_map.hits[i].row_start && y <= g_cli_page_link_map.hits[i].row_end) {
+        if (y >= g_cli_page_link_map.hits[i].row_start && y <= g_cli_page_link_map.hits[i].row_end &&
+            x >= g_cli_page_link_map.hits[i].col_start && x <= g_cli_page_link_map.hits[i].col_end) {
             best_i = i;
             break;
         }
@@ -1049,7 +1120,11 @@ static int open_cli_link_from_mouse_sequence(const char *line,
                                  g_cli_page_link_map.source_chapter,
                                  g_cli_page_link_map.links,
                                  g_cli_page_link_map.link_count,
-                                 g_cli_page_link_map.hits[best_i].link_idx);
+                                 g_cli_page_link_map.hits[best_i].link_idx,
+                                 &navigated);
+    if (navigated_out != NULL) {
+        *navigated_out = navigated;
+    }
     return 1;
 }
 
@@ -1320,7 +1395,8 @@ static int cli_reader_open_link_picker(Library *lib,
                                        source_chapter,
                                        links,
                                        link_count,
-                                       chosen_idx) != 0) {
+                                       chosen_idx,
+                                       NULL) != 0) {
                 return -1;
             }
         }
@@ -1415,8 +1491,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         title_rows += (int)caption_lines;
     }
 
-    base_w = (int)(term_cols * 8 * 1.45f);
-    base_h = (int)((term_rows > (size_t)(title_rows + 2) ? term_rows - (size_t)(title_rows + 2) : term_rows) * 16 * 1.30f);
+    base_w = (int)(term_cols * 8 * 1.90f);
+    base_h = (int)((term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : term_rows) * 16 * 1.75f);
     render_w = base_w;
     render_h = base_h;
 
@@ -1468,9 +1544,9 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
                     top_pad = (free_lines - approx_img_rows) / 2;
                 }
                 if (top_pad > 0) {
-                    printf("\x1b[%zuB", top_pad);
+                    printf("\x1b[%zuB", top_pad + 2);
                 }
-                printf("\x1b[%zuG", term_cols / 10 > 1 ? term_cols / 10 : 1);
+                printf("\x1b[%zuG", term_cols / 4 > 1 ? term_cols / 4 : 1);
             }
 
             if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
@@ -3022,9 +3098,21 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
                               used_links,
                               &matched_link_idx)) {
             int rows_used = reader_visual_rows_for_line(line_text);
+            int col_start = 1;
+            int col_end = (int)max_cols;
+            if (matched_link_idx < link_count) {
+                estimate_link_column_span(line_text,
+                                          &links[matched_link_idx],
+                                          &col_start,
+                                          &col_end);
+            }
             print_reader_visual_line_with_link(line_text, 1);
             used_links[matched_link_idx] = 1;
-            record_cli_page_link_hit(printed_row, printed_row + rows_used - 1, matched_link_idx);
+            record_cli_page_link_hit(printed_row,
+                                     printed_row + rows_used - 1,
+                                     col_start,
+                                     col_end,
+                                     matched_link_idx);
         } else {
             print_reader_visual_line(line_text);
         }
@@ -3197,13 +3285,15 @@ static void print_reader_help(void) {
     printf("Reader commands:\n");
     printf("  show|s              Show current page\n");
     printf("  more|z              Quick view captured scrollback\n");
-    printf("  next|n|f|right      Next page (or chapter)\n");
-    printf("  prev|p|left         Previous page (or chapter)\n");
+    printf("  next|n              Next page\n");
+    printf("  prev|p              Previous page\n");
+    printf("  f                   Next chapter\n");
+    printf("  b                   Previous chapter\n");
     printf("  up/down             Previous/next chapter\n");
     printf("  goto|g <chapter>    Jump to chapter number\n");
     printf("  page|pg <num>       Jump to page within chapter\n");
     printf("  where|w             Show current position\n");
-    printf("  mark|m|b <name>     Save bookmark at current spot\n");
+    printf("  mark|m <name>       Save bookmark at current spot\n");
     printf("  marks|ml            List bookmarks for this book\n");
     printf("  jump|j <name>       Jump to bookmark\n");
     printf("  toc|t               Jump to table of contents\n");
@@ -3281,10 +3371,15 @@ static int reader_session(Library *lib, const char *book_id) {
         }
         cli_disable_mouse_reporting();
 
-        if (open_cli_link_from_mouse_sequence(line, lib, &runtime)) {
-            (void)cli_refresh_images(&runtime, &image_cache);
-            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
-            continue;
+        {
+            int navigated_by_click = 0;
+            if (open_cli_link_from_mouse_sequence(line, lib, &runtime, &navigated_by_click)) {
+                if (navigated_by_click) {
+                    (void)cli_refresh_images(&runtime, &image_cache);
+                    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+                }
+                continue;
+            }
         }
 
         trim_right(line);
@@ -3365,8 +3460,8 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (cmd_is(cmd, "mouse", "ms", NULL, NULL)) {
             printf("Mouse support in plain CLI depends on your terminal and is limited.\n");
-            printf("Enabled: reporting clicks as scrollback shortcut ('z') in prompt mode.\n");
-            printf("Best support is still keyboard: 'z' scrollback, 'img' image viewer, number for links.\n");
+            printf("Enabled: terminal click mapping to links when SGR mouse events are supported.\n");
+            printf("Best support is still keyboard: number for links, 'links' picker, 'img' image viewer.\n");
             continue;
         }
 
@@ -3413,7 +3508,7 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "next", "n", NULL, NULL) || strcmp(cmd, "right") == 0) {
+        if (cmd_is(cmd, "next", "n", NULL, NULL)) {
             size_t max_lines;
             size_t max_cols;
             int rc;
@@ -3434,26 +3529,19 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (strcmp(cmd, "f") == 0) {
-            size_t max_lines;
-            size_t max_cols;
-            int rc;
-            size_t chapter_before = runtime.pos.chapter;
-
-            cli_page_dims(&max_lines, &max_cols);
-            rc = reader_runtime_next_layout(lib, &runtime, max_lines, max_cols);
-            if (rc == 1) {
-                printf("Already at end of book.\n");
-            } else if (rc != 0) {
-                printf("Failed to move to next page.\n");
-            }
-            if (chapter_before != runtime.pos.chapter) {
+            size_t next = runtime.pos.chapter + 1;
+            if (next >= runtime.epub.chapter_count) {
+                printf("Already at last chapter.\n");
+            } else if (reader_runtime_goto_chapter(lib, &runtime, next) != 0) {
+                printf("Failed to open next chapter.\n");
+            } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
             (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
         }
 
-        if (cmd_is(cmd, "prev", "p", NULL, NULL) || strcmp(cmd, "left") == 0) {
+        if (cmd_is(cmd, "prev", "p", NULL, NULL)) {
             size_t max_lines;
             size_t max_cols;
             int rc;
@@ -3551,7 +3639,19 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
-        if (cmd_is(cmd, "mark", "m", NULL, NULL) || strcmp(cmd, "b") == 0) {
+        if (strcmp(cmd, "b") == 0) {
+            if (runtime.pos.chapter == 0) {
+                printf("Already at first chapter.\n");
+            } else if (reader_runtime_goto_chapter(lib, &runtime, runtime.pos.chapter - 1) != 0) {
+                printf("Failed to open previous chapter.\n");
+            } else {
+                (void)cli_refresh_images(&runtime, &image_cache);
+            }
+            (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+            continue;
+        }
+
+        if (cmd_is(cmd, "mark", "m", NULL, NULL)) {
             if (args[0] == '\0') {
                 printf("Usage: mark <bookmark-name>\n");
                 continue;
@@ -3705,7 +3805,8 @@ static int reader_session(Library *lib, const char *book_id) {
                                            source_chapter,
                                            links,
                                            link_count,
-                                           n - 1) == 0) {
+                                           n - 1,
+                                           NULL) == 0) {
                     (void)cli_refresh_images(&runtime, &image_cache);
                     (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                     continue;
