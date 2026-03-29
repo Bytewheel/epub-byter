@@ -4,6 +4,7 @@ CMakeFiles/bytewheel_smoke_test.dir/tests/smoke_test.c.o: \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
  /usr/include/stdio.h /usr/include/bits/libc-header-start.h \

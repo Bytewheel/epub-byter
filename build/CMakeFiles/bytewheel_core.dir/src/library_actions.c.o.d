@@ -2,9 +2,9 @@ CMakeFiles/bytewheel_core.dir/src/library_actions.c.o: \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.c \
  /usr/include/stdc-predef.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
- /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /usr/include/ctype.h /usr/include/features.h \
  /usr/include/features-time64.h /usr/include/bits/wordsize.h \
  /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \

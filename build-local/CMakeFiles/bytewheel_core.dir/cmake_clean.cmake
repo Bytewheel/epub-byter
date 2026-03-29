@@ -1,6 +1,8 @@
 file(REMOVE_RECURSE
   "CMakeFiles/bytewheel_core.dir/src/epub.c.o"
   "CMakeFiles/bytewheel_core.dir/src/epub.c.o.d"
+  "CMakeFiles/bytewheel_core.dir/src/image_layout.c.o"
+  "CMakeFiles/bytewheel_core.dir/src/image_layout.c.o.d"
   "CMakeFiles/bytewheel_core.dir/src/library.c.o"
   "CMakeFiles/bytewheel_core.dir/src/library.c.o.d"
   "CMakeFiles/bytewheel_core.dir/src/library_actions.c.o"

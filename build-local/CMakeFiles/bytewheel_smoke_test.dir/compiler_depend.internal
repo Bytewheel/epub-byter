@@ -3,6 +3,7 @@
 
 CMakeFiles/bytewheel_smoke_test.dir/tests/smoke_test.c.o
  /home/burningserenity/Documents/ByteWheel/epub-byter/tests/smoke_test.c
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h

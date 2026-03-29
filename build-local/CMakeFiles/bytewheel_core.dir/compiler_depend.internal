@@ -103,6 +103,31 @@ CMakeFiles/bytewheel_core.dir/src/epub.c.o
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
 
+CMakeFiles/bytewheel_core.dir/src/image_layout.c.o
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.c
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h
+ /usr/include/bits/endian.h
+ /usr/include/bits/endianness.h
+ /usr/include/bits/libc-header-start.h
+ /usr/include/bits/long-double.h
+ /usr/include/bits/time64.h
+ /usr/include/bits/timesize.h
+ /usr/include/bits/types.h
+ /usr/include/bits/types/__locale_t.h
+ /usr/include/bits/types/locale_t.h
+ /usr/include/bits/typesizes.h
+ /usr/include/bits/wordsize.h
+ /usr/include/ctype.h
+ /usr/include/features-time64.h
+ /usr/include/features.h
+ /usr/include/gnu/stubs-64.h
+ /usr/include/gnu/stubs.h
+ /usr/include/stdc-predef.h
+ /usr/include/string.h
+ /usr/include/strings.h
+ /usr/include/sys/cdefs.h
+ /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
+
 CMakeFiles/bytewheel_core.dir/src/library.c.o
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h

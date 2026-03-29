@@ -1243,10 +1243,6 @@ static int append_visual_prefix_for_tag(CfiMapBuilder *b, const char *name, size
         return append_literal_mapped(b, element_id, "> ");
     }
 
-    if (is_caption_tag(name)) {
-        return append_literal_mapped(b, element_id, "Caption: ");
-    }
-
     return 0;
 }
 
@@ -2244,7 +2240,8 @@ static int append_image(EpubImage *images_out,
                         size_t max_images,
                         size_t *count_io,
                         const char *path,
-                        const char *label) {
+                        const char *label,
+                        const char *alt) {
     if (images_out == NULL || count_io == NULL || path == NULL || path[0] == '\0') {
         return 0;
     }
@@ -2254,6 +2251,11 @@ static int append_image(EpubImage *images_out,
     }
 
     copy_safe(images_out[*count_io].path, sizeof(images_out[*count_io].path), path);
+    images_out[*count_io].alt[0] = '\0';
+    if (alt != NULL && alt[0] != '\0') {
+        copy_safe(images_out[*count_io].alt, sizeof(images_out[*count_io].alt), alt);
+    }
+
     if (label != NULL && label[0] != '\0') {
         copy_safe(images_out[*count_io].label, sizeof(images_out[*count_io].label), label);
     } else {
@@ -2397,6 +2399,7 @@ static int collect_images_from_nodes(xmlNode *node,
                                  max_images,
                                  count_io,
                                  resolved_path,
+                                 label,
                                  label) != 0) {
                     if (src_attr != NULL) {
                         xmlFree(src_attr);

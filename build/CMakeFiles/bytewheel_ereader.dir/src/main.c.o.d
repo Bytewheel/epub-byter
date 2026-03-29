@@ -4,11 +4,12 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/command_keybinds.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \
- /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
  /usr/include/ctype.h /usr/include/features.h \
  /usr/include/features-time64.h /usr/include/bits/wordsize.h \
  /usr/include/bits/timesize.h /usr/include/sys/cdefs.h \
@@ -40,14 +41,20 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: \
  /usr/include/bits/atomic_wide_counter.h /usr/include/bits/struct_mutex.h \
  /usr/include/bits/struct_rwlock.h /usr/include/alloca.h \
  /usr/include/bits/stdlib-float.h /usr/include/string.h \
- /usr/include/strings.h /usr/include/sys/ioctl.h \
- /usr/include/bits/ioctls.h /usr/include/asm/ioctls.h \
- /usr/include/asm-generic/ioctls.h /usr/include/linux/ioctl.h \
- /usr/include/asm/ioctl.h /usr/include/asm-generic/ioctl.h \
- /usr/include/linux/sockios.h /usr/include/asm/bitsperlong.h \
- /usr/include/asm-generic/bitsperlong.h /usr/include/asm/sockios.h \
- /usr/include/asm-generic/sockios.h /usr/include/bits/ioctl-types.h \
- /usr/include/sys/ttydefaults.h /usr/include/termios.h \
+ /usr/include/strings.h /usr/include/dirent.h /usr/include/bits/dirent.h \
+ /usr/include/bits/posix1_lim.h /usr/include/bits/local_lim.h \
+ /usr/include/linux/limits.h \
+ /usr/include/bits/pthread_stack_min-dynamic.h \
+ /usr/include/bits/pthread_stack_min.h /usr/include/bits/dirent_ext.h \
+ /usr/include/sys/ioctl.h /usr/include/bits/ioctls.h \
+ /usr/include/asm/ioctls.h /usr/include/asm-generic/ioctls.h \
+ /usr/include/linux/ioctl.h /usr/include/asm/ioctl.h \
+ /usr/include/asm-generic/ioctl.h /usr/include/linux/sockios.h \
+ /usr/include/asm/bitsperlong.h /usr/include/asm-generic/bitsperlong.h \
+ /usr/include/asm/sockios.h /usr/include/asm-generic/sockios.h \
+ /usr/include/bits/ioctl-types.h /usr/include/sys/ttydefaults.h \
+ /usr/include/sys/stat.h /usr/include/bits/stat.h \
+ /usr/include/bits/struct_stat.h /usr/include/termios.h \
  /usr/include/bits/termios.h /usr/include/bits/termios-struct.h \
  /usr/include/bits/termios-c_cc.h /usr/include/bits/termios-c_iflag.h \
  /usr/include/bits/termios-c_oflag.h /usr/include/bits/termios-c_cflag.h \

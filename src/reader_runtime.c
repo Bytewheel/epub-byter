@@ -13,6 +13,18 @@
 #include <unistd.h>
 #endif
 
+static void copy_safe(char *dst, size_t dst_size, const char *src) {
+    if (dst == NULL || dst_size == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    strncpy(dst, src, dst_size - 1);
+    dst[dst_size - 1] = '\0';
+}
+
 static size_t page_count_for_len(size_t len, size_t page_chars) {
     size_t pages;
 
@@ -805,10 +817,14 @@ int reader_runtime_open_special(Library *lib,
     return 0;
 }
 
-int reader_runtime_collect_links(const ReaderRuntime *runtime,
+int reader_runtime_collect_links(const Library *lib,
+                                 const ReaderRuntime *runtime,
                                  EpubLink *links_out,
                                  size_t max_links,
                                  size_t *count_out) {
+    size_t base_count = 0;
+    size_t extra_count = 0;
+
     if (runtime == NULL || runtime->book == NULL || count_out == NULL || links_out == NULL ||
         max_links == 0) {
         return -1;
@@ -818,11 +834,44 @@ int reader_runtime_collect_links(const ReaderRuntime *runtime,
         return -1;
     }
 
-    return epub_extract_links(runtime->book->path,
-                              runtime->epub.chapter_paths[runtime->pos.chapter],
-                              links_out,
-                              max_links,
-                              count_out);
+    if (epub_extract_links(runtime->book->path,
+                           runtime->epub.chapter_paths[runtime->pos.chapter],
+                           links_out,
+                           max_links,
+                           &base_count) != 0) {
+        return -1;
+    }
+
+    *count_out = base_count;
+    if (lib != NULL && base_count < max_links) {
+        AutoLinkRecord extra[MAX_AUTO_LINKS];
+        size_t i;
+        if (library_collect_auto_links(lib,
+                                       runtime->book->id,
+                                       runtime->epub.chapter_paths[runtime->pos.chapter],
+                                       extra,
+                                       sizeof(extra) / sizeof(extra[0]),
+                                       &extra_count) == 0) {
+            for (i = 0; i < extra_count && *count_out < max_links; ++i) {
+                size_t j;
+                int dup = 0;
+                for (j = 0; j < *count_out; ++j) {
+                    if (strcmp(links_out[j].href, extra[i].href) == 0) {
+                        dup = 1;
+                        break;
+                    }
+                }
+                if (dup) {
+                    continue;
+                }
+                copy_safe(links_out[*count_out].href, sizeof(links_out[*count_out].href), extra[i].href);
+                copy_safe(links_out[*count_out].label, sizeof(links_out[*count_out].label), extra[i].label);
+                (*count_out)++;
+            }
+        }
+    }
+
+    return 0;
 }
 
 int reader_runtime_collect_images(const ReaderRuntime *runtime,

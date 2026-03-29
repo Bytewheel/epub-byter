@@ -8,14 +8,23 @@
 #define PATH_MAX_LEN 512
 #define CFI_MAX 512
 #define BOOKMARK_NAME_MAX 96
+#define NAV_LINK_LABEL_MAX 192
 
 #define MAX_BOOKS 256
 #define MAX_BOOKMARKS 64
+#define MAX_AUTO_LINKS 2048
 
 typedef struct {
     char name[BOOKMARK_NAME_MAX];
     char cfi[CFI_MAX];
 } Bookmark;
+
+typedef struct {
+    char book_id[41];
+    char source_chapter[PATH_MAX_LEN];
+    char label[NAV_LINK_LABEL_MAX];
+    char href[PATH_MAX_LEN];
+} AutoLinkRecord;
 
 typedef struct {
     char id[41];
@@ -30,6 +39,8 @@ typedef struct {
 typedef struct {
     BookRecord books[MAX_BOOKS];
     size_t count;
+    AutoLinkRecord auto_links[MAX_AUTO_LINKS];
+    size_t auto_link_count;
     char db_path[PATH_MAX_LEN];
 } Library;
 
@@ -51,6 +62,19 @@ int library_add_bookmark(Library *lib,
                          const char *book_id,
                          const char *bookmark_name,
                          const char *cfi);
+
+int library_add_auto_link(Library *lib,
+                          const char *book_id,
+                          const char *source_chapter,
+                          const char *label,
+                          const char *href);
+
+int library_collect_auto_links(const Library *lib,
+                               const char *book_id,
+                               const char *source_chapter,
+                               AutoLinkRecord *out,
+                               size_t max_out,
+                               size_t *count_out);
 
 void library_print(const Library *lib);
 void library_print_bookmarks(const BookRecord *book);

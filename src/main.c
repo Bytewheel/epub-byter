@@ -1,5 +1,6 @@
 #include "library.h"
 #include "library_actions.h"
+#include "command_keybinds.h"
 #include "image_layout.h"
 #include "pagination.h"
 #include "reader_position.h"
@@ -13,8 +14,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
-#include <sys/select.h>
+#include <dirent.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
@@ -35,10 +37,20 @@
 #define CLI_DEFAULT_PAGE_LINES 22
 #define CLI_LINK_PICKER_LIMIT 128
 
+typedef enum {
+    LINK_SCOPE_PAGE = 0,
+    LINK_SCOPE_CHAPTER = 1
+} CliLinkScope;
+
 typedef struct {
     EpubImage entries[EPUB_MAX_IMAGES];
     size_t count;
 } CliImageCache;
+
+typedef struct {
+    EpubLink entries[EPUB_MAX_LINKS];
+    size_t count;
+} CliLinkCache;
 
 static int find_image_marker_in_line(const char *line,
                                      const char **marker_start_out,
@@ -586,62 +598,34 @@ static int cli_wait_to_close_image(void) {
     }
 }
 
-static int stdin_has_input(void) {
-#if defined(_WIN32)
-    return 0;
-#else
-    fd_set rfds;
-    struct timeval tv;
-    int rc;
+static const char *display_label_for_link(const EpubLink *link,
+                                          const char *context,
+                                          char *buf,
+                                          size_t buf_size) {
+    const char *label;
+    char work[EPUB_LINK_LABEL_MAX];
 
-    if (!isatty(STDIN_FILENO)) {
-        return 0;
+    if (buf == NULL || buf_size == 0 || link == NULL) {
+        return link != NULL ? link->href : "";
     }
 
-    FD_ZERO(&rfds);
-    FD_SET(STDIN_FILENO, &rfds);
-    tv.tv_sec = 0;
-    tv.tv_usec = 0;
-    rc = select(STDIN_FILENO + 1, &rfds, NULL, NULL, &tv);
-    return rc > 0 ? 1 : 0;
-#endif
-}
-
-static int cli_try_read_mouse_click(void) {
-#if defined(_WIN32)
-    return 0;
-#else
-    int first;
-    int second;
-    int third;
-
-    if (!stdin_has_input()) {
-        return 0;
+    label = link->label[0] != '\0' ? link->label : link->href;
+    copy_safe(work, sizeof(work), label);
+    trim_right(work);
+    {
+        char *trimmed = trim_left(work);
+        if (trimmed != work) {
+            memmove(work, trimmed, strlen(trimmed) + 1);
+        }
     }
 
-    first = read_single_key();
-    if (first != 0x1b) {
-        return 0;
+    if ((work[0] == '\0' || strlen(work) < 3 || (is_integer_string(work) && strlen(work) < 5)) &&
+        context != NULL && context[0] != '\0') {
+        snprintf(buf, buf_size, "%s - %s", label, context);
+        return buf;
     }
 
-    if (!stdin_has_input()) {
-        return 0;
-    }
-    second = read_single_key();
-    if (second != '[') {
-        return 0;
-    }
-
-    if (!stdin_has_input()) {
-        return 0;
-    }
-    third = read_single_key();
-    if (third == 'M' || third == '<') {
-        return 1;
-    }
-
-    return 0;
-#endif
+    return label;
 }
 
 static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const char *kind) {
@@ -656,16 +640,256 @@ static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const c
     return 0;
 }
 
-static int cli_reader_open_link_picker(Library *lib, ReaderRuntime *runtime) {
+static int read_next_line_token(const char *text,
+                                size_t text_len,
+                                size_t *cursor,
+                                const char **line_start,
+                                const char **line_end) {
+    size_t i;
+
+    if (text == NULL || cursor == NULL || line_start == NULL || line_end == NULL) {
+        return -1;
+    }
+    if (*cursor >= text_len) {
+        return 1;
+    }
+
+    i = *cursor;
+    *line_start = text + i;
+    while (i < text_len && text[i] != '\n' && text[i] != '\r') {
+        i++;
+    }
+    *line_end = text + i;
+
+    while (i < text_len && (text[i] == '\n' || text[i] == '\r')) {
+        i++;
+    }
+    *cursor = i;
+    return 0;
+}
+
+static int match_link_for_line(const EpubLink *links,
+                               size_t link_count,
+                               const char *line_start,
+                               const char *line_end,
+                               int *used,
+                               size_t *link_idx_out,
+                               int *score_out) {
+    size_t i;
+    char line_buf[EPUB_LINK_LABEL_MAX];
+    size_t n;
+    int best_score = 0;
+    size_t best_idx = 0;
+
+    if (links == NULL || line_start == NULL || line_end == NULL || used == NULL || link_idx_out == NULL ||
+        score_out == NULL || line_end <= line_start) {
+        return -1;
+    }
+
+    n = (size_t)(line_end - line_start);
+    if (n >= sizeof(line_buf)) {
+        n = sizeof(line_buf) - 1;
+    }
+    memcpy(line_buf, line_start, n);
+    line_buf[n] = '\0';
+    trim_right(line_buf);
+
+    {
+        char *trimmed = trim_left(line_buf);
+        if (trimmed != line_buf) {
+            memmove(line_buf, trimmed, strlen(trimmed) + 1);
+        }
+    }
+
+    if (line_buf[0] == '\0') {
+        return -1;
+    }
+
+    for (i = 0; i < link_count; ++i) {
+        char label[EPUB_LINK_LABEL_MAX];
+        int score = 0;
+
+        if (used[i]) {
+            continue;
+        }
+
+        copy_safe(label, sizeof(label), links[i].label);
+        trim_right(label);
+        {
+            char *trimmed = trim_left(label);
+            if (trimmed != label) {
+                memmove(label, trimmed, strlen(trimmed) + 1);
+            }
+        }
+
+        if (label[0] == '\0') {
+            copy_safe(label, sizeof(label), links[i].href);
+        }
+
+        if (strstr(line_buf, label) != NULL || strstr(label, line_buf) != NULL) {
+            score = 100;
+        } else {
+            size_t tok_i = 0;
+            int token_hits = 0;
+            while (line_buf[tok_i] != '\0') {
+                while (line_buf[tok_i] != '\0' && isspace((unsigned char)line_buf[tok_i])) {
+                    tok_i++;
+                }
+                if (line_buf[tok_i] == '\0') {
+                    break;
+                }
+                {
+                    size_t start = tok_i;
+                    char token[48];
+                    size_t tk_len;
+                    while (line_buf[tok_i] != '\0' && !isspace((unsigned char)line_buf[tok_i])) {
+                        tok_i++;
+                    }
+                    tk_len = tok_i - start;
+                    if (tk_len > 2) {
+                        if (tk_len >= sizeof(token)) {
+                            tk_len = sizeof(token) - 1;
+                        }
+                        memcpy(token, line_buf + start, tk_len);
+                        token[tk_len] = '\0';
+                        if (strstr(label, token) != NULL) {
+                            token_hits++;
+                        }
+                    }
+                }
+            }
+            score = token_hits * 10;
+            if (strlen(line_buf) < 5 && is_integer_string(line_buf)) {
+                score = 0;
+            }
+        }
+
+        if (score > best_score) {
+            best_score = score;
+            best_idx = i;
+        }
+    }
+
+    if (best_score <= 0) {
+        return -1;
+    }
+
+    *link_idx_out = best_idx;
+    *score_out = best_score;
+    return 0;
+}
+
+static int collect_link_indices_on_current_page(const ReaderRuntime *runtime,
+                                                const EpubLink *links,
+                                                size_t link_count,
+                                                size_t max_lines,
+                                                size_t max_cols,
+                                                size_t *indices_out,
+                                                size_t indices_cap,
+                                                size_t *count_out) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t start;
+    PageLayout layout;
+    size_t i;
+    int used[EPUB_MAX_LINKS];
+
+    if (runtime == NULL || links == NULL || indices_out == NULL || count_out == NULL) {
+        return -1;
+    }
+
+    *count_out = 0;
+    memset(used, 0, sizeof(used));
+
+    if (reader_runtime_load_current_text(runtime, &text, &text_len, NULL, READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &start) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (pagination_layout(text, text_len, start, max_lines, max_cols, &layout) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    for (i = 0; i < layout.line_count && *count_out < indices_cap; ++i) {
+        const char *line = layout.lines[i];
+        size_t idx = 0;
+        int score = 0;
+        if (line == NULL || line[0] == '\0') {
+            continue;
+        }
+        if (match_link_for_line(links,
+                                link_count,
+                                line,
+                                line + strlen(line),
+                                used,
+                                &idx,
+                                &score) == 0 &&
+            score >= 16 && idx < link_count) {
+            indices_out[*count_out] = idx;
+            (*count_out)++;
+            used[idx] = 1;
+        }
+    }
+
+    pagination_free(&layout);
+    epub_free_text(text);
+    return 0;
+}
+
+static void print_link_picker_entry(size_t idx, const EpubLink *link, const char *context) {
+    char label[EPUB_LINK_LABEL_MAX];
+    copy_safe(label, sizeof(label), link != NULL ? link->label : "");
+    trim_right(label);
+    {
+        char *trimmed = trim_left(label);
+        if (trimmed != label) {
+            memmove(label, trimmed, strlen(trimmed) + 1);
+        }
+    }
+    if (label[0] == '\0' && link != NULL) {
+        copy_safe(label, sizeof(label), link->href);
+    }
+    if (context != NULL && context[0] != '\0') {
+        printf("  %3zu) %s  [%s]\n", idx + 1, label, context);
+    } else {
+        printf("  %3zu) %s\n", idx + 1, label);
+    }
+}
+
+static int cli_reader_open_link_picker(Library *lib,
+                                       ReaderRuntime *runtime,
+                                       CliLinkScope *scope_state,
+                                       size_t max_lines,
+                                       size_t max_cols) {
     EpubLink links[CLI_LINK_PICKER_LIMIT];
     size_t link_count = 0;
+    size_t page_indices[CLI_LINK_PICKER_LIMIT];
+    char page_contexts[CLI_LINK_PICKER_LIMIT][EPUB_LINK_LABEL_MAX];
+    size_t page_count = 0;
     char input[INPUT_MAX];
     size_t i;
     const char *source_chapter;
+    CliLinkScope scope;
+
+    if (lib == NULL || runtime == NULL) {
+        return -1;
+    }
 
     source_chapter = runtime->epub.chapter_paths[runtime->pos.chapter];
+    scope = scope_state != NULL ? *scope_state : LINK_SCOPE_PAGE;
 
-    if (reader_runtime_collect_links(runtime,
+    if (reader_runtime_collect_links(lib,
+                                     runtime,
                                      links,
                                      sizeof(links) / sizeof(links[0]),
                                      &link_count) != 0) {
@@ -678,51 +902,146 @@ static int cli_reader_open_link_picker(Library *lib, ReaderRuntime *runtime) {
         return 0;
     }
 
-    printf("\nLink Picker (%zu links)\n", link_count);
-    for (i = 0; i < link_count; ++i) {
-        char label[EPUB_LINK_LABEL_MAX];
-        copy_safe(label, sizeof(label), links[i].label);
-        trim_right(label);
-        if (label[0] == '\0') {
-            copy_safe(label, sizeof(label), links[i].href);
-        }
-        printf("  %3zu) %s\n", i + 1, label);
+    if (collect_link_indices_on_current_page(runtime,
+                                             links,
+                                             link_count,
+                                             max_lines,
+                                             max_cols,
+                                             page_indices,
+                                             sizeof(page_indices) / sizeof(page_indices[0]),
+                                             &page_count) != 0) {
+        page_count = 0;
     }
 
-    printf("Pick link number (or blank to cancel): ");
-    if (fgets(input, sizeof(input), stdin) == NULL) {
-        printf("\n");
+    if (page_count > 0) {
+        char *text = NULL;
+        size_t text_len = 0;
+        size_t start = 0;
+        PageLayout layout;
+        size_t ctx_i = 0;
+        int used[CLI_LINK_PICKER_LIMIT];
+
+        memset(used, 0, sizeof(used));
+        for (ctx_i = 0; ctx_i < page_count; ++ctx_i) {
+            page_contexts[ctx_i][0] = '\0';
+        }
+
+        if (reader_runtime_load_current_text(runtime, &text, &text_len, NULL, READER_PAGE_CHARS) == 0 &&
+            pagination_page_start_for_offset(text,
+                                             text_len,
+                                             runtime->pos.char_offset,
+                                             max_lines,
+                                             max_cols,
+                                             &start) == 0 &&
+            pagination_layout(text, text_len, start, max_lines, max_cols, &layout) == 0) {
+            for (ctx_i = 0; ctx_i < layout.line_count; ++ctx_i) {
+                size_t link_idx = 0;
+                int score = 0;
+                size_t out_i;
+                if (layout.lines[ctx_i] == NULL || layout.lines[ctx_i][0] == '\0') {
+                    continue;
+                }
+                if (match_link_for_line(links,
+                                        link_count,
+                                        layout.lines[ctx_i],
+                                        layout.lines[ctx_i] + strlen(layout.lines[ctx_i]),
+                                        used,
+                                        &link_idx,
+                                        &score) == 0 &&
+                    score >= 16) {
+                    for (out_i = 0; out_i < page_count; ++out_i) {
+                        if (page_indices[out_i] == link_idx && page_contexts[out_i][0] == '\0') {
+                            copy_safe(page_contexts[out_i],
+                                      sizeof(page_contexts[out_i]),
+                                      layout.lines[ctx_i]);
+                            break;
+                        }
+                    }
+                    used[link_idx] = 1;
+                }
+            }
+            pagination_free(&layout);
+        }
+        epub_free_text(text);
+    }
+
+    while (1) {
+        printf("\nLink Picker (%s)\n", scope == LINK_SCOPE_PAGE ? "page" : "chapter");
+        if (scope == LINK_SCOPE_PAGE) {
+            if (page_count == 0) {
+                printf("No page-scoped links detected. Press 'c' for chapter links.\n");
+            } else {
+                for (i = 0; i < page_count; ++i) {
+                    size_t idx = page_indices[i];
+                    char display[EPUB_LINK_LABEL_MAX * 2];
+                    const char *label = display_label_for_link(&links[idx],
+                                                               page_contexts[i],
+                                                               display,
+                                                               sizeof(display));
+                    printf("  %3zu) %s\n", i + 1, label);
+                }
+            }
+        } else {
+            for (i = 0; i < link_count; ++i) {
+                char display[EPUB_LINK_LABEL_MAX * 2];
+                const char *label = display_label_for_link(&links[i], NULL, display, sizeof(display));
+                printf("  %3zu) %s\n", i + 1, label);
+            }
+        }
+
+        printf("Pick number, 'c' toggle page/chapter, Enter cancel: ");
+        if (fgets(input, sizeof(input), stdin) == NULL) {
+            printf("\n");
+            return 0;
+        }
+
+        trim_right(input);
+        if (input[0] == '\0' || strcmp(input, "q") == 0) {
+            return 0;
+        }
+
+        if (strcmp(input, "c") == 0 || strcmp(input, "C") == 0) {
+            scope = scope == LINK_SCOPE_PAGE ? LINK_SCOPE_CHAPTER : LINK_SCOPE_PAGE;
+            if (scope_state != NULL) {
+                *scope_state = scope;
+            }
+            continue;
+        }
+
+        if (!is_integer_string(input)) {
+            printf("Invalid link selection.\n");
+            continue;
+        }
+
+        {
+            unsigned long n = strtoul(input, NULL, 10);
+            size_t chosen_idx;
+
+            if (scope == LINK_SCOPE_PAGE) {
+                if (n < 1 || n > page_count) {
+                    printf("Link out of range (1-%zu).\n", page_count);
+                    continue;
+                }
+                chosen_idx = page_indices[n - 1];
+            } else {
+                if (n < 1 || n > link_count) {
+                    printf("Link out of range (1-%zu).\n", link_count);
+                    continue;
+                }
+                chosen_idx = n - 1;
+            }
+
+            if (reader_runtime_open_link(lib,
+                                         runtime,
+                                         source_chapter,
+                                         links[chosen_idx].href) != 0) {
+                printf("Failed to open link target.\n");
+                return -1;
+            }
+        }
+
         return 0;
     }
-
-    trim_right(input);
-    if (input[0] == '\0') {
-        printf("Cancelled.\n");
-        return 0;
-    }
-
-    if (!is_integer_string(input)) {
-        printf("Invalid link selection.\n");
-        return -1;
-    }
-
-    {
-        unsigned long n = strtoul(input, NULL, 10);
-        if (n < 1 || n > link_count) {
-            printf("Link out of range (1-%zu).\n", link_count);
-            return -1;
-        }
-
-        if (reader_runtime_open_link(lib,
-                                     runtime,
-                                     source_chapter,
-                                     links[n - 1].href) != 0) {
-            printf("Failed to open link target.\n");
-            return -1;
-        }
-    }
-
-    return 0;
 }
 
 static int cli_refresh_images(ReaderRuntime *runtime, CliImageCache *cache) {
@@ -790,8 +1109,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         return -1;
     }
 
-    render_w = (int)((term_cols > 8 ? term_cols - 2 : term_cols) * 8);
-    render_h = (int)((term_rows > 6 ? term_rows - 4 : term_rows) * 16);
+    render_w = (int)((term_cols > 2 ? term_cols - 1 : term_cols) * 8);
+    render_h = (int)((term_rows > 3 ? term_rows - 1 : term_rows) * 16);
 
     (void)estimate_cli_image_layout(data,
                                     data_size,
@@ -811,6 +1130,7 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
 
     epub_free_bytes(data);
     (void)cli_wait_to_close_image();
+    printf("\x1b[2J\x1b[H");
     return 0;
 #endif
 }
@@ -1117,11 +1437,6 @@ static void print_reader_visual_line(const char *line_text) {
         return;
     }
 
-    if (starts_with_literal(line_text, "Caption: ")) {
-        printf("  %s\n", line_text);
-        return;
-    }
-
     printf("%s\n", line_text);
 }
 
@@ -1130,6 +1445,578 @@ typedef struct {
     size_t count;
     size_t cap;
 } CliScrollback;
+
+typedef struct {
+    char **items;
+    size_t count;
+    size_t cap;
+} CliHistory;
+
+typedef int (*CliCompletionFn)(const char *line,
+                               size_t cursor,
+                               char *out,
+                               size_t out_size,
+                               void *userdata);
+
+static void cli_history_init(CliHistory *h) {
+    if (h == NULL) {
+        return;
+    }
+
+    h->items = NULL;
+    h->count = 0;
+    h->cap = 0;
+}
+
+static void cli_history_clear(CliHistory *h) {
+    size_t i;
+
+    if (h == NULL) {
+        return;
+    }
+
+    if (h->items != NULL) {
+        for (i = 0; i < h->count; ++i) {
+            free(h->items[i]);
+        }
+    }
+    free(h->items);
+    h->items = NULL;
+    h->count = 0;
+    h->cap = 0;
+}
+
+static int cli_history_push(CliHistory *h, const char *line) {
+    char **new_items;
+    char *copy;
+
+    if (h == NULL || line == NULL || line[0] == '\0') {
+        return -1;
+    }
+
+    if (h->count > 0 && strcmp(h->items[h->count - 1], line) == 0) {
+        return 0;
+    }
+
+    if (h->count == h->cap) {
+        size_t new_cap = h->cap == 0 ? 32 : h->cap * 2;
+        new_items = (char **)realloc(h->items, sizeof(char *) * new_cap);
+        if (new_items == NULL) {
+            return -1;
+        }
+        h->items = new_items;
+        h->cap = new_cap;
+    }
+
+    copy = (char *)malloc(strlen(line) + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    memcpy(copy, line, strlen(line) + 1);
+
+    h->items[h->count++] = copy;
+    return 0;
+}
+
+static void cli_prompt_redraw(const char *prompt, const char *line) {
+    printf("\r%s%s\x1b[K", prompt != NULL ? prompt : "", line != NULL ? line : "");
+    fflush(stdout);
+}
+
+static int starts_with_prefix_ci(const char *text, const char *prefix) {
+    size_t i;
+
+    if (text == NULL || prefix == NULL) {
+        return 0;
+    }
+
+    for (i = 0; prefix[i] != '\0'; ++i) {
+        if (text[i] == '\0') {
+            return 0;
+        }
+        if (tolower((unsigned char)text[i]) != tolower((unsigned char)prefix[i])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static int complete_from_words(const char *prefix,
+                               const char *const *words,
+                               size_t word_count,
+                               char *out,
+                               size_t out_size) {
+    char lcp[INPUT_MAX];
+    size_t matches = 0;
+    size_t i;
+
+    if (prefix == NULL || words == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    lcp[0] = '\0';
+    for (i = 0; i < word_count; ++i) {
+        if (starts_with_prefix_ci(words[i], prefix)) {
+            if (matches == 0) {
+                copy_safe(lcp, sizeof(lcp), words[i]);
+            } else {
+                size_t j = 0;
+                while (lcp[j] != '\0' && words[i][j] != '\0' &&
+                       tolower((unsigned char)lcp[j]) == tolower((unsigned char)words[i][j])) {
+                    j++;
+                }
+                lcp[j] = '\0';
+            }
+            matches++;
+        }
+    }
+
+    if (matches == 0 || lcp[0] == '\0') {
+        return 0;
+    }
+
+    copy_safe(out, out_size, lcp);
+    return 1;
+}
+
+static int complete_path_token(const char *token, char *out, size_t out_size) {
+#if defined(_WIN32)
+    (void)token;
+    (void)out;
+    (void)out_size;
+    return 0;
+#else
+    char dirbuf[PATH_MAX_LEN];
+    char prefix[PATH_MAX_LEN];
+    const char *last_slash;
+    DIR *dp;
+    struct dirent *de;
+    char first_match[PATH_MAX_LEN];
+    char lcp[PATH_MAX_LEN];
+    size_t match_count = 0;
+
+    if (token == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    out[0] = '\0';
+    last_slash = strrchr(token, '/');
+    if (last_slash != NULL) {
+        size_t dir_len = (size_t)(last_slash - token) + 1;
+        if (dir_len >= sizeof(dirbuf)) {
+            return 0;
+        }
+        memcpy(dirbuf, token, dir_len);
+        dirbuf[dir_len] = '\0';
+        copy_safe(prefix, sizeof(prefix), last_slash + 1);
+    } else {
+        copy_safe(dirbuf, sizeof(dirbuf), "./");
+        copy_safe(prefix, sizeof(prefix), token);
+    }
+
+    dp = opendir(dirbuf);
+    if (dp == NULL) {
+        return 0;
+    }
+
+    first_match[0] = '\0';
+    lcp[0] = '\0';
+    while ((de = readdir(dp)) != NULL) {
+        char full_path[PATH_MAX_LEN];
+        struct stat st;
+        char candidate[PATH_MAX_LEN];
+
+        if (de->d_name[0] == '.' && prefix[0] != '.') {
+            continue;
+        }
+        if (!starts_with_literal(de->d_name, prefix)) {
+            continue;
+        }
+
+        if (snprintf(full_path, sizeof(full_path), "%s%s", dirbuf, de->d_name) < 0) {
+            continue;
+        }
+        if (stat(full_path, &st) != 0) {
+            continue;
+        }
+
+        copy_safe(candidate, sizeof(candidate), de->d_name);
+        if (S_ISDIR(st.st_mode) && strlen(candidate) + 1 < sizeof(candidate)) {
+            strcat(candidate, "/");
+        }
+
+        if (match_count == 0) {
+            copy_safe(first_match, sizeof(first_match), candidate);
+            copy_safe(lcp, sizeof(lcp), candidate);
+        } else {
+            size_t j = 0;
+            while (lcp[j] != '\0' && candidate[j] != '\0' && lcp[j] == candidate[j]) {
+                j++;
+            }
+            lcp[j] = '\0';
+        }
+        match_count++;
+    }
+
+    closedir(dp);
+    if (match_count == 0) {
+        return 0;
+    }
+
+    if (last_slash != NULL) {
+        if (match_count == 1) {
+            snprintf(out, out_size, "%s%s", dirbuf, first_match);
+        } else {
+            snprintf(out, out_size, "%s%s", dirbuf, lcp);
+        }
+    } else {
+        if (match_count == 1) {
+            copy_safe(out, out_size, first_match);
+        } else {
+            copy_safe(out, out_size, lcp);
+        }
+    }
+
+    return out[0] != '\0';
+#endif
+}
+
+static int cli_complete_library_input(const char *line,
+                                      size_t cursor,
+                                      char *out,
+                                      size_t out_size,
+                                      void *userdata) {
+    char local[INPUT_MAX];
+    char expanded_arg[PATH_MAX_LEN];
+    char *trimmed;
+    char *space;
+    (void)cursor;
+    (void)userdata;
+
+    if (line == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    copy_safe(local, sizeof(local), line);
+    trimmed = trim_left(local);
+    if (trimmed[0] == '\0') {
+        return 0;
+    }
+
+    space = trimmed;
+    while (*space != '\0' && !isspace((unsigned char)*space)) {
+        space++;
+    }
+
+    if (*space == '\0') {
+        char completed[INPUT_MAX];
+        if (complete_from_words(trimmed,
+                                BW_LIBRARY_COMMAND_WORDS,
+                                BW_LIBRARY_COMMAND_WORD_COUNT,
+                                completed,
+                                sizeof(completed))) {
+            copy_safe(out, out_size, completed);
+            return strcmp(out, line) != 0;
+        }
+        return 0;
+    }
+
+    *space = '\0';
+    space++;
+    space = trim_left(space);
+    if (library_expand_user_path(space, expanded_arg, sizeof(expanded_arg)) == 0) {
+        space = expanded_arg;
+    }
+    if ((strcmp(trimmed, "add") == 0 || strcmp(trimmed, "a") == 0 ||
+         strcmp(trimmed, "open") == 0 || strcmp(trimmed, "o") == 0) &&
+        space[0] != '\0') {
+        char completed_path[PATH_MAX_LEN];
+        if (complete_path_token(space, completed_path, sizeof(completed_path))) {
+            snprintf(out, out_size, "%s %s", trimmed, completed_path);
+            return strcmp(out, line) != 0;
+        }
+    }
+
+    return 0;
+}
+
+static int cli_complete_reader_input(const char *line,
+                                     size_t cursor,
+                                     char *out,
+                                     size_t out_size,
+                                     void *userdata) {
+    char local[INPUT_MAX];
+    char *trimmed;
+    char *space;
+    (void)cursor;
+    (void)userdata;
+
+    if (line == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    copy_safe(local, sizeof(local), line);
+    trimmed = trim_left(local);
+    if (trimmed[0] == '\0') {
+        return 0;
+    }
+
+    space = trimmed;
+    while (*space != '\0' && !isspace((unsigned char)*space)) {
+        space++;
+    }
+    if (*space != '\0') {
+        return 0;
+    }
+
+    if (complete_from_words(trimmed,
+                            BW_READER_COMMAND_WORDS,
+                            BW_READER_COMMAND_WORD_COUNT,
+                            out,
+                            out_size)) {
+        return strcmp(out, line) != 0;
+    }
+    return 0;
+}
+
+static int cli_readline_with_history(const char *prompt,
+                                     char *out,
+                                     size_t out_size,
+                                     CliHistory *history,
+                                     CliCompletionFn completion,
+                                     void *completion_userdata) {
+    size_t len = 0;
+    size_t cursor = 0;
+    size_t hist_pos = 0;
+    int browsing_history = 0;
+    char scratch[INPUT_MAX];
+
+    if (out == NULL || out_size == 0) {
+        return -1;
+    }
+
+    out[0] = '\0';
+    if (prompt == NULL) {
+        prompt = "";
+    }
+
+#if defined(_WIN32)
+    printf("%s", prompt);
+    if (fgets(out, (int)out_size, stdin) == NULL) {
+        printf("\n");
+        return -1;
+    }
+    trim_right(out);
+    return 0;
+#else
+    if (!isatty(STDIN_FILENO)) {
+        printf("%s", prompt);
+        if (fgets(out, (int)out_size, stdin) == NULL) {
+            printf("\n");
+            return -1;
+        }
+        trim_right(out);
+        return 0;
+    }
+
+    {
+        struct termios oldt;
+        struct termios newt;
+
+        if (tcgetattr(STDIN_FILENO, &oldt) != 0) {
+            printf("%s", prompt);
+            if (fgets(out, (int)out_size, stdin) == NULL) {
+                printf("\n");
+                return -1;
+            }
+            trim_right(out);
+            return 0;
+        }
+
+        newt = oldt;
+        newt.c_lflag &= (tcflag_t)~(ICANON | ECHO);
+        newt.c_cc[VMIN] = 1;
+        newt.c_cc[VTIME] = 0;
+        if (tcsetattr(STDIN_FILENO, TCSANOW, &newt) != 0) {
+            printf("%s", prompt);
+            if (fgets(out, (int)out_size, stdin) == NULL) {
+                printf("\n");
+                return -1;
+            }
+            trim_right(out);
+            return 0;
+        }
+
+        scratch[0] = '\0';
+        hist_pos = history != NULL ? history->count : 0;
+        cli_prompt_redraw(prompt, out);
+
+        while (1) {
+            int ch = getchar();
+
+            if (ch == EOF) {
+                (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+                printf("\n");
+                return -1;
+            }
+
+            if (ch == '\r' || ch == '\n') {
+                (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+                printf("\n");
+                return 0;
+            }
+
+            if (ch == 127 || ch == 8) {
+                if (cursor > 0 && len > 0) {
+                    memmove(out + cursor - 1,
+                            out + cursor,
+                            len - cursor + 1);
+                    cursor--;
+                    len--;
+                }
+                browsing_history = 0;
+                hist_pos = history != NULL ? history->count : 0;
+                cli_prompt_redraw(prompt, out);
+                if (cursor < len) {
+                    printf("\r%s%s", prompt, out);
+                    if (len - cursor > 0) {
+                        printf("\x1b[%zuD", len - cursor);
+                    }
+                    fflush(stdout);
+                }
+                continue;
+            }
+
+            if (ch == '\t') {
+                if (completion != NULL) {
+                    char completed[INPUT_MAX];
+                    if (completion(out,
+                                   cursor,
+                                   completed,
+                                   sizeof(completed),
+                                   completion_userdata)) {
+                        copy_safe(out, out_size, completed);
+                        len = strlen(out);
+                        cursor = len;
+                        browsing_history = 0;
+                        hist_pos = history != NULL ? history->count : 0;
+                        cli_prompt_redraw(prompt, out);
+                    }
+                }
+                continue;
+            }
+
+            if (ch == 0x1b) {
+                int c2 = getchar();
+                if (c2 == '[') {
+                    int c3 = getchar();
+
+                    if (c3 == 'A' || c3 == 'B') {
+                        if (history != NULL && history->count > 0) {
+                            if (!browsing_history) {
+                                copy_safe(scratch, sizeof(scratch), out);
+                                browsing_history = 1;
+                                hist_pos = history->count;
+                            }
+
+                            if (c3 == 'A') {
+                                if (hist_pos > 0) {
+                                    hist_pos--;
+                                    copy_safe(out, out_size, history->items[hist_pos]);
+                                }
+                            } else {
+                                if (hist_pos < history->count) {
+                                    hist_pos++;
+                                }
+                                if (hist_pos == history->count) {
+                                    copy_safe(out, out_size, scratch);
+                                    browsing_history = 0;
+                                } else {
+                                    copy_safe(out, out_size, history->items[hist_pos]);
+                                }
+                            }
+
+                            len = strlen(out);
+                            cursor = len;
+                            cli_prompt_redraw(prompt, out);
+                        }
+                        continue;
+                    }
+
+                    if (c3 == 'C') {
+                        if (cursor < len) {
+                            cursor++;
+                            printf("\x1b[C");
+                            fflush(stdout);
+                        }
+                        continue;
+                    }
+
+                    if (c3 == 'D') {
+                        if (cursor > 0) {
+                            cursor--;
+                            printf("\x1b[D");
+                            fflush(stdout);
+                        }
+                        continue;
+                    }
+
+                    if (c3 == 'M') {
+                        (void)getchar();
+                        (void)getchar();
+                        (void)getchar();
+                        copy_safe(out, out_size, "z");
+                        (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+                        printf("\n");
+                        return 0;
+                    }
+
+                    if (c3 == '<') {
+                        int c4;
+                        do {
+                            c4 = getchar();
+                        } while (c4 != EOF && c4 != 'M' && c4 != 'm');
+
+                        copy_safe(out, out_size, "z");
+                        (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+                        printf("\n");
+                        return 0;
+                    }
+                }
+                continue;
+            }
+
+            if (isprint((unsigned char)ch)) {
+                if (len + 1 < out_size) {
+                    if (cursor < len) {
+                        memmove(out + cursor + 1,
+                                out + cursor,
+                                len - cursor + 1);
+                        out[cursor] = (char)ch;
+                        len++;
+                        cursor++;
+                    } else {
+                        out[len++] = (char)ch;
+                        out[len] = '\0';
+                        cursor = len;
+                    }
+                }
+                browsing_history = 0;
+                hist_pos = history != NULL ? history->count : 0;
+                cli_prompt_redraw(prompt, out);
+                if (cursor < len) {
+                    printf("\r%s%s", prompt, out);
+                    if (len - cursor > 0) {
+                        printf("\x1b[%zuD", len - cursor);
+                    }
+                    fflush(stdout);
+                }
+            }
+        }
+    }
+#endif
+}
 
 static void cli_scrollback_init(CliScrollback *sb) {
     if (sb == NULL) {
@@ -1387,31 +2274,56 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
         printf("  %3zu) %s\n", i + 1, label);
     }
 
-    printf("Enter image number to view larger/fullscreen (Enter to cancel): ");
-    if (fgets(input, sizeof(input), stdin) == NULL) {
-        printf("\n");
-        return 0;
-    }
-
-    trim_right(input);
-    if (input[0] == '\0') {
-        return 0;
-    }
-
-    if (!is_integer_string(input)) {
-        printf("Invalid image number.\n");
-        return 0;
-    }
-
-    {
-        unsigned long n = strtoul(input, NULL, 10);
-        if (n < 1 || n > page_image_count) {
-            printf("Image number out of range (1-%zu).\n", page_image_count);
+    while (1) {
+        printf("Enter image number to view fullscreen (Enter/q to return): ");
+        if (fgets(input, sizeof(input), stdin) == NULL) {
+            printf("\n");
             return 0;
         }
 
-        return cli_show_image_fullscreen(runtime, page_images[n - 1], term_rows, term_cols);
+        trim_right(input);
+        if (input[0] == '\0' || strcmp(input, "q") == 0 || strcmp(input, "Q") == 0) {
+            return 0;
+        }
+
+        if (!is_integer_string(input)) {
+            printf("Invalid image number.\n");
+            continue;
+        }
+
+        {
+            unsigned long n = strtoul(input, NULL, 10);
+            if (n < 1 || n > page_image_count) {
+                printf("Image number out of range (1-%zu).\n", page_image_count);
+                continue;
+            }
+
+            (void)cli_show_image_fullscreen(runtime, page_images[n - 1], term_rows, term_cols);
+            printf("Returned to current page.\n");
+        }
     }
+}
+
+static int detect_image_kind_from_label(const EpubImage *img) {
+    const char *label;
+    if (img == NULL) {
+        return 0;
+    }
+
+    label = img->label[0] != '\0' ? img->label : img->path;
+    if (label == NULL) {
+        return 0;
+    }
+
+    if (strstr(label, "figure") != NULL || strstr(label, "Figure") != NULL) {
+        return 2;
+    }
+    if (strstr(label, "tip") != NULL || strstr(label, "Tip") != NULL || strstr(label, "note") != NULL ||
+        strstr(label, "Note") != NULL) {
+        return 1;
+    }
+
+    return 0;
 }
 
 static int cmd_is(const char *cmd,
@@ -1748,6 +2660,33 @@ static int show_scrollback_quick(const CliScrollback *scrollback) {
     return cli_scrollback_mode(scrollback, lines);
 }
 
+static void cli_generate_special_nav_links(Library *lib,
+                                           ReaderRuntime *runtime,
+                                           const char *kind,
+                                           const char *friendly_name) {
+    BookRecord *book;
+    size_t added = 0;
+
+    if (lib == NULL || runtime == NULL || runtime->book == NULL || kind == NULL) {
+        return;
+    }
+
+    book = library_find_by_id(lib, runtime->book->id);
+    if (book == NULL) {
+        return;
+    }
+
+    if (library_generate_navigation_auto_links(lib,
+                                               book,
+                                               &runtime->epub,
+                                               runtime->pos.chapter,
+                                               kind,
+                                               &added) == 0 &&
+        added > 0) {
+        printf("Generated %zu %s fallback link(s) for this page/chapter.\n", added, friendly_name);
+    }
+}
+
 static void print_reader_help(void) {
     printf("Reader commands:\n");
     printf("  show|s              Show current page\n");
@@ -1762,18 +2701,31 @@ static void print_reader_help(void) {
     printf("  jump|j <name>       Jump to bookmark\n");
     printf("  toc|t               Jump to table of contents\n");
     printf("  index|ix            Jump to index chapter\n");
-    printf("  links|ln            Open hyperlink picker\n");
-    printf("  images|img          List images; pick one for larger view\n");
+    printf("  links|ln            Open link picker (c toggles page/chapter scope)\n");
+    printf("  images|img          List page images; pick one for fullscreen\n");
     printf("  scroll|sc           Browse captured page scrollback\n");
-    printf("  mouse|ms            Show mouse-support status\n");
-    printf("  q                   Close current book\n");
+    printf("  mouse|ms            Mouse support is unavailable in plain CLI\n");
+    printf("  keybinds            Show shared CLI/GUI keybind map\n");
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
     printf("                      (images render inline with SIXEL)\n");
-    printf("                      (basic terminal mouse click opens scrollback if terminal reports mouse)\n");
 #else
     printf("                      (SIXEL disabled at build)\n");
 #endif
     printf("  back|b|q            Return to library view\n");
+}
+
+static void print_shared_keybinds_help(void) {
+    printf("Shared keybind map (CLI + GUI intent):\n");
+    printf("  /                   Open command input\n");
+    printf("  q                   Close current context (image -> page, reader -> library, library -> exit)\n");
+    printf("  Left/Right          Previous/next page (reader)\n");
+    printf("  Up/Down             Previous/next chapter in reader; history in CLI prompt\n");
+    printf("  l / links           Open link picker\n");
+    printf("  v / images          Open image picker (page-scoped)\n");
+    printf("  t / toc             Open table of contents\n");
+    printf("  i / index           Open index\n");
+    printf("  b / mark            Bookmark commands\n");
+    printf("  j / jump            Jump bookmark\n");
 }
 
 static int reader_session(Library *lib, const char *book_id) {
@@ -1781,9 +2733,12 @@ static int reader_session(Library *lib, const char *book_id) {
     char line[INPUT_MAX];
     char last_cmd[INPUT_MAX] = "";
     CliImageCache image_cache;
+    CliLinkScope link_scope = LINK_SCOPE_PAGE;
     CliScrollback scrollback;
+    CliHistory history;
 
     cli_scrollback_init(&scrollback);
+    cli_history_init(&history);
 
     if (reader_runtime_open(lib, book_id, &runtime) != 0) {
         printf("Failed to open this EPUB book.\n");
@@ -1805,21 +2760,20 @@ static int reader_session(Library *lib, const char *book_id) {
         char *cmd;
         char *args;
 
-        printf("reader> ");
-        if (fgets(line, sizeof(line), stdin) == NULL) {
-            printf("\n");
+        if (cli_readline_with_history("reader> ",
+                                      line,
+                                      sizeof(line),
+                                      &history,
+                                      cli_complete_reader_input,
+                                      NULL) != 0) {
             break;
-        }
-
-        if (cli_try_read_mouse_click()) {
-            if (show_scrollback_quick(&scrollback) != 0) {
-                printf("No scrollback available.\n");
-            }
-            continue;
         }
 
         trim_right(line);
         cmd = trim_left(line);
+        if (cmd[0] != '\0') {
+            (void)cli_history_push(&history, cmd);
+        }
         if (cmd[0] == '\0') {
             if (last_cmd[0] == '\0') {
                 continue;
@@ -1842,6 +2796,11 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (cmd_is(cmd, "help", "h", NULL, NULL)) {
             print_reader_help();
+            continue;
+        }
+
+        if (strcmp(cmd, "keybinds") == 0) {
+            print_shared_keybinds_help();
             continue;
         }
 
@@ -1887,9 +2846,8 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "mouse", "ms", NULL, NULL)) {
-            printf("Terminal mouse support in this CLI is limited.\n");
-            printf("If your terminal reports mouse clicks as escape sequences, click opens scrollback.\n");
-            printf("Primary controls remain command aliases: 'z' (scrollback), 'img' (image viewer), number for link.\n");
+            printf("Mouse support is unavailable in this plain CLI mode.\n");
+            printf("Use keyboard shortcuts: 'z' scrollback, 'img' image viewer, number for links.\n");
             continue;
         }
 
@@ -2126,6 +3084,7 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "toc", "t", NULL, NULL)) {
+            cli_generate_special_nav_links(lib, &runtime, "toc", "TOC");
             if (cli_reader_jump_special(lib, &runtime, "toc") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
                 (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
@@ -2134,6 +3093,7 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "index", "ix", NULL, NULL)) {
+            cli_generate_special_nav_links(lib, &runtime, "index", "index");
             if (cli_reader_jump_special(lib, &runtime, "index") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
                 (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
@@ -2142,7 +3102,14 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "links", "ln", NULL, NULL)) {
-            cli_reader_open_link_picker(lib, &runtime);
+            size_t max_lines = 0;
+            size_t max_cols = 0;
+            cli_page_dims(&max_lines, &max_cols);
+            cli_reader_open_link_picker(lib,
+                                        &runtime,
+                                        &link_scope,
+                                        max_lines,
+                                        max_cols);
             (void)cli_refresh_images(&runtime, &image_cache);
             (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             continue;
@@ -2178,7 +3145,8 @@ static int reader_session(Library *lib, const char *book_id) {
             size_t link_count = 0;
             const char *source_chapter = runtime.epub.chapter_paths[runtime.pos.chapter];
 
-            if (reader_runtime_collect_links(&runtime,
+            if (reader_runtime_collect_links(lib,
+                                             &runtime,
                                              links,
                                              sizeof(links) / sizeof(links[0]),
                                              &link_count) == 0 &&
@@ -2211,6 +3179,7 @@ static int reader_session(Library *lib, const char *book_id) {
     }
 
     cli_scrollback_clear(&scrollback);
+    cli_history_clear(&history);
     return 0;
 }
 
@@ -2221,6 +3190,7 @@ static void print_main_help(void) {
     printf("  list|l                   List books in library\n");
     printf("  open|o <book_id|index>   Open book for reading\n");
     printf("  marks|m <book_id|index>  List bookmarks for a book\n");
+    printf("  keybinds                 Show shared keybind map\n");
     printf("  quit|q                   Exit program\n");
 }
 
@@ -2229,6 +3199,9 @@ int main(int argc, char **argv) {
     char db_path[PATH_MAX_LEN] = "bytewheel_library.db";
     char line[INPUT_MAX];
     char last_cmd[INPUT_MAX] = "";
+    CliHistory history;
+
+    cli_history_init(&history);
 
     library = (Library *)malloc(sizeof(*library));
     if (library == NULL) {
@@ -2260,14 +3233,20 @@ int main(int argc, char **argv) {
         char *cmd;
         char *args;
 
-        printf("library> ");
-        if (fgets(line, sizeof(line), stdin) == NULL) {
-            printf("\n");
+        if (cli_readline_with_history("library> ",
+                                      line,
+                                      sizeof(line),
+                                      &history,
+                                      cli_complete_library_input,
+                                      library) != 0) {
             break;
         }
 
         trim_right(line);
         cmd = trim_left(line);
+        if (cmd[0] != '\0') {
+            (void)cli_history_push(&history, cmd);
+        }
         if (cmd[0] == '\0') {
             if (last_cmd[0] == '\0') {
                 continue;
@@ -2288,8 +3267,22 @@ int main(int argc, char **argv) {
         }
         args = normalize_arg(args);
 
+        {
+            char expanded_arg[PATH_MAX_LEN];
+            if ((strcmp(cmd, "add") == 0 || strcmp(cmd, "a") == 0) &&
+                library_expand_user_path(args, expanded_arg, sizeof(expanded_arg)) == 0) {
+                size_t room = sizeof(line) - (size_t)(args - line);
+                copy_safe(args, room, expanded_arg);
+            }
+        }
+
         if (cmd_is(cmd, "help", "h", NULL, NULL)) {
             print_main_help();
+            continue;
+        }
+
+        if (strcmp(cmd, "keybinds") == 0) {
+            print_shared_keybinds_help();
             continue;
         }
 
@@ -2378,6 +3371,8 @@ int main(int argc, char **argv) {
         print_main_help();
     }
 
+    cli_history_clear(&history);
     free(library);
     return 0;
 }
+    char page_contexts[CLI_LINK_PICKER_LIMIT][EPUB_LINK_LABEL_MAX];

@@ -243,6 +243,85 @@ int library_add_bookmark(Library *lib,
     return 0;
 }
 
+int library_add_auto_link(Library *lib,
+                          const char *book_id,
+                          const char *source_chapter,
+                          const char *label,
+                          const char *href) {
+    size_t i;
+
+    if (lib == NULL || book_id == NULL || source_chapter == NULL || href == NULL || href[0] == '\0') {
+        return -1;
+    }
+
+    for (i = 0; i < lib->auto_link_count; ++i) {
+        AutoLinkRecord *rec = &lib->auto_links[i];
+        if (strcmp(rec->book_id, book_id) == 0 && strcmp(rec->source_chapter, source_chapter) == 0 &&
+            strcmp(rec->href, href) == 0) {
+            if (label != NULL && label[0] != '\0') {
+                copy_safe(rec->label, sizeof(rec->label), label);
+            }
+            return 0;
+        }
+    }
+
+    if (lib->auto_link_count >= MAX_AUTO_LINKS) {
+        return -1;
+    }
+
+    copy_safe(lib->auto_links[lib->auto_link_count].book_id,
+              sizeof(lib->auto_links[lib->auto_link_count].book_id),
+              book_id);
+    copy_safe(lib->auto_links[lib->auto_link_count].source_chapter,
+              sizeof(lib->auto_links[lib->auto_link_count].source_chapter),
+              source_chapter);
+    copy_safe(lib->auto_links[lib->auto_link_count].href,
+              sizeof(lib->auto_links[lib->auto_link_count].href),
+              href);
+    if (label != NULL && label[0] != '\0') {
+        copy_safe(lib->auto_links[lib->auto_link_count].label,
+                  sizeof(lib->auto_links[lib->auto_link_count].label),
+                  label);
+    } else {
+        copy_safe(lib->auto_links[lib->auto_link_count].label,
+                  sizeof(lib->auto_links[lib->auto_link_count].label),
+                  href);
+    }
+
+    lib->auto_link_count++;
+    return 0;
+}
+
+int library_collect_auto_links(const Library *lib,
+                               const char *book_id,
+                               const char *source_chapter,
+                               AutoLinkRecord *out,
+                               size_t max_out,
+                               size_t *count_out) {
+    size_t i;
+    size_t n = 0;
+
+    if (lib == NULL || book_id == NULL || source_chapter == NULL || out == NULL || count_out == NULL) {
+        return -1;
+    }
+
+    for (i = 0; i < lib->auto_link_count; ++i) {
+        const AutoLinkRecord *rec = &lib->auto_links[i];
+        if (strcmp(rec->book_id, book_id) == 0 && strcmp(rec->source_chapter, source_chapter) == 0) {
+            if (n < max_out) {
+                out[n] = *rec;
+            }
+            n++;
+        }
+    }
+
+    if (n > max_out) {
+        n = max_out;
+    }
+    *count_out = n;
+    return 0;
+}
+
 int library_load(Library *lib) {
     FILE *f;
     char line[LINE_MAX_LEN];
@@ -305,6 +384,15 @@ int library_load(Library *lib) {
             }
             continue;
         }
+
+        if (strcmp(fields[0], "AUTO_LINK") == 0 && n >= 5) {
+            (void)library_add_auto_link(lib,
+                                        fields[1],
+                                        fields[2],
+                                        fields[3],
+                                        fields[4]);
+            continue;
+        }
     }
 
     fclose(f);
@@ -360,6 +448,22 @@ int library_save(const Library *lib) {
                 fclose(f);
                 return -1;
             }
+        }
+    }
+
+    for (i = 0; i < lib->auto_link_count; ++i) {
+        const AutoLinkRecord *rec = &lib->auto_links[i];
+        if (fputs("AUTO_LINK|", f) == EOF ||
+            write_escaped(f, rec->book_id) != 0 ||
+            fputc('|', f) == EOF ||
+            write_escaped(f, rec->source_chapter) != 0 ||
+            fputc('|', f) == EOF ||
+            write_escaped(f, rec->label) != 0 ||
+            fputc('|', f) == EOF ||
+            write_escaped(f, rec->href) != 0 ||
+            fputc('\n', f) == EOF) {
+            fclose(f);
+            return -1;
         }
     }
 

@@ -56,7 +56,8 @@ int reader_runtime_open_special(Library *lib,
                                 ReaderRuntime *runtime,
                                 const char *kind);
 
-int reader_runtime_collect_links(const ReaderRuntime *runtime,
+int reader_runtime_collect_links(const Library *lib,
+                                 const ReaderRuntime *runtime,
                                  EpubLink *links_out,
                                  size_t max_links,
                                  size_t *count_out);

@@ -64,7 +64,9 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o: /home/burningserenity/Doc
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
 
 CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_sdl.c \
+  /home/burningserenity/Documents/ByteWheel/epub-byter/src/command_keybinds.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
+  /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
@@ -510,10 +512,6 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveoptintrin.h:
 
-/usr/include/bits/fp-logb.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16vlintrin.h:
-
 /usr/include/bits/confname.h:
 
 /usr/include/SDL2/close_code.h:
@@ -600,9 +598,11 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tmmintrin.h:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h:
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavecintrin.h:
 
-/usr/include/SDL2/SDL.h:
+/usr/include/stdlib.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h:
 
 /usr/lib64/libjxl_cms.so.0.11:
 
@@ -611,6 +611,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/include/bits/flt-eval-method.h:
 
 /usr/include/bits/types/FILE.h:
+
+/usr/include/SDL2/SDL.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
 
@@ -641,6 +643,10 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/lib64/libwayland-egl.so.1:
 
 /usr/include/SDL2/SDL_messagebox.h:
+
+/usr/include/bits/struct_rwlock.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h:
 
 /usr/include/bits/types/__locale_t.h:
 
@@ -692,6 +698,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/include/bits/types/locale_t.h:
 
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/command_keybinds.h:
+
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/f16cintrin.h:
@@ -699,10 +707,6 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/include/SDL2/SDL_guid.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/adxintrin.h:
-
-/usr/include/stdlib.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavecintrin.h:
 
 /usr/include/bits/floatn-common.h:
 
@@ -834,10 +838,6 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/include/bits/types/struct_timespec.h:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h:
-
-/usr/include/bits/struct_rwlock.h:
-
 /usr/include/SDL2/SDL_endian.h:
 
 /usr/include/bits/types/time_t.h:
@@ -864,11 +864,17 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cmpccxaddintrin.h:
 
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h:
+
 /usr/include/sys/types.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/immintrin.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/popcntintrin.h:
+
+/usr/include/bits/fp-logb.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16vlintrin.h:
 
 /usr/include/bits/libm-simd-decl-stubs.h:
 

@@ -17,6 +17,7 @@ typedef struct {
 typedef struct {
     char label[EPUB_IMAGE_LABEL_MAX];
     char path[PATH_MAX_LEN];
+    char alt[EPUB_IMAGE_LABEL_MAX];
 } EpubImage;
 
 typedef struct {

@@ -87,7 +87,6 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/ContinuousSubmit.dir/DependInfo.cmake"
   "CMakeFiles/bytewheel_core.dir/DependInfo.cmake"
   "CMakeFiles/bytewheel_ereader.dir/DependInfo.cmake"
-  "CMakeFiles/bytewheel_ereader_ncurses.dir/DependInfo.cmake"
   "CMakeFiles/bytewheel_ereader_gui.dir/DependInfo.cmake"
   "CMakeFiles/bytewheel_smoke_test.dir/DependInfo.cmake"
   )
