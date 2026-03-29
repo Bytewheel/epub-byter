@@ -1,5 +1,5 @@
 BYTEWHEEL_DB_V1
-BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/18!/4/2/14/20[c04-list-0010]/4[c04-li-0033]:0)
+BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/18!/4/2/14/18[c04-para-0026]:152)
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|[IMG:1]|/OPS/cover.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|Password hacking is one of the easiest and most common ways that attackers obtain unauthorized network, computer, or application access. You often hear about it in the headlines and study aft|/OPS/b02.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|It’s human nature to want convenience, especially for remembering five, ten, or dozens of passwords for work and daily life. This desire for convenience makes passwords among the easiest ba|/OPS/navigation.xhtml
@@ -43,3 +43,15 @@ AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|[IMG:1]|/OPS/cover.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Examining how the security testing process came about|/OPS/b02.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|A malicious user — meaning a rogue employee, contractor, intern, or other user who abuses their trusted privileges — is a common term in security circles and in headlines about informatio|/OPS/eula.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Treat the information you gather with respect. All information you obtain during your testing — from web application flaws to clear text email passwords to personally identifiable informati|/OPS/dum-social-media-ad.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|Chapter 12|/OPS/c01.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|Microsoft Windows (with such versions as Windows 11, and Windows Server 2025) is the most widely used operating system (OS) in the world. It’s also the most widely abused. Is this because M|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|I often use the vulnerability scanner called Nessus Professional (www.tenable.com/products/nessus) in my work with very good results. Many others use Rapid7 NeXpose and Qualys. Unfortunately|/OPS/dum-social-media-ad.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|The exploits in this chapter were run against Windows systems from inside a firewall on the internal network. Unless I point out otherwise, all the tests in this chapter can be run against al|/OPS/c02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c12.xhtml|Test for open shares with domain user authentication rather than domain administrator because permissions will show you everything anyway. Just a plain Windows domain user with permissions re|/OPS/eula.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|Chapter 2|/OPS/c20.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|Before you start assessing the security of your systems, it’s good to know a few things about the people you’re up against. Many security product vendors and security professionals claim|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|However you view the stereotypical hacker or malicious user, one thing is certain: Somebody will always try to take down your computer systems and compromise information by poking and proddin|/OPS/dum-social-media-ad.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|Hackers hack because they can. Period. Okay, the reason goes a little deeper. Hacking is a hobby for some hackers; they hack just to see what they can and can’t break into, usually testing|/OPS/navigation.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c02.xhtml|If hackers use enough stepping stones for their attacks, they’re practically impossible to trace. Luckily, one of your biggest concerns — the malicious user — generally isn’t quite as|/OPS/eula.xhtml

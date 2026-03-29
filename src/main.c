@@ -1122,6 +1122,10 @@ static int open_cli_link_from_mouse_sequence(const char *line,
                                  g_cli_page_link_map.link_count,
                                  g_cli_page_link_map.hits[best_i].link_idx,
                                  &navigated);
+    if (isatty(STDOUT_FILENO)) {
+        printf("\x1b[1A\r\x1b[K");
+        fflush(stdout);
+    }
     if (navigated_out != NULL) {
         *navigated_out = navigated;
     }
@@ -1491,8 +1495,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         title_rows += (int)caption_lines;
     }
 
-    base_w = (int)(term_cols * 8 * 1.90f);
-    base_h = (int)((term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : term_rows) * 16 * 1.75f);
+    base_w = (int)(term_cols * 8 * 2.15f);
+    base_h = (int)((term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : term_rows) * 16 * 2.05f);
     render_w = base_w;
     render_h = base_h;
 
@@ -1544,9 +1548,9 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
                     top_pad = (free_lines - approx_img_rows) / 2;
                 }
                 if (top_pad > 0) {
-                    printf("\x1b[%zuB", top_pad + 2);
+                    printf("\x1b[%zuB", top_pad + 4);
                 }
-                printf("\x1b[%zuG", term_cols / 4 > 1 ? term_cols / 4 : 1);
+                printf("\x1b[%zuG", term_cols / 3 > 1 ? term_cols / 3 : 1);
             }
 
             if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
@@ -3378,6 +3382,7 @@ static int reader_session(Library *lib, const char *book_id) {
                     (void)cli_refresh_images(&runtime, &image_cache);
                     (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                 }
+                line[0] = '\0';
                 continue;
             }
         }

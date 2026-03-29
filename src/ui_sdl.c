@@ -3454,7 +3454,9 @@ static void clear_hover_cover_texture(GuiState *st) {
 }
 
 static int build_hover_cover_texture(GuiState *st, int book_idx) {
-    ReaderRuntime tmp;
+    EpubBook *epub = NULL;
+    EpubImage first_image;
+    size_t image_count = 0;
     unsigned char *bytes = NULL;
     size_t bytes_size = 0;
     SDL_RWops *rw = NULL;
@@ -3469,29 +3471,44 @@ static int build_hover_cover_texture(GuiState *st, int book_idx) {
     }
 
     clear_hover_cover_texture(st);
-    memset(&tmp, 0, sizeof(tmp));
+    epub = (EpubBook *)malloc(sizeof(*epub));
+    if (epub == NULL) {
+        return -1;
+    }
+    memset(epub, 0, sizeof(*epub));
+    memset(&first_image, 0, sizeof(first_image));
 
-    if (reader_runtime_open(st->lib, st->lib->books[book_idx].id, &tmp) != 0) {
+    if (epub_load(st->lib->books[book_idx].path, epub) != 0) {
+        free(epub);
         return -1;
     }
 
-    if (tmp.epub.chapter_count == 0) {
+    if (epub->chapter_count == 0) {
+        free(epub);
         return -1;
     }
 
-    if (reader_runtime_collect_images(&tmp, st->image_entries, EPUB_MAX_IMAGES, &st->image_count) != 0 ||
-        st->image_count == 0) {
+    if (epub_extract_images(st->lib->books[book_idx].path,
+                            epub->chapter_paths[0],
+                            &first_image,
+                            1,
+                            &image_count) != 0 ||
+        image_count == 0) {
+        free(epub);
         return -1;
     }
 
-    if (reader_runtime_read_image_bytes(&tmp,
-                                        st->image_entries[0].path,
-                                        &bytes,
-                                        &bytes_size) != 0 ||
+    if (epub_read_asset_bytes(st->lib->books[book_idx].path,
+                              first_image.path,
+                              &bytes,
+                              &bytes_size) != 0 ||
         bytes == NULL || bytes_size == 0) {
         epub_free_bytes(bytes);
+        free(epub);
         return -1;
     }
+
+    free(epub);
 
     rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
     if (rw != NULL) {
