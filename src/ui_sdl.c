@@ -2524,6 +2524,20 @@ static void open_selected_book(GuiState *st) {
     set_status(st, "Opened book");
 }
 
+static void close_current_book(GuiState *st) {
+    if (st == NULL || !st->has_runtime) {
+        return;
+    }
+
+    reader_runtime_save_position(st->lib, &st->runtime);
+    clear_image_texture(st);
+    reader_clear_cache(st);
+    st->has_runtime = 0;
+    st->image_count = 0;
+    st->screen = GUI_LIBRARY;
+    set_status(st, "Closed book");
+}
+
 static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
     if (handle_theme_hotkeys(st, key)) {
         return;
@@ -2644,7 +2658,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key, int *running) {
     }
 
     if (key == SDLK_q && running != NULL) {
-        *running = 0;
+        close_current_book(st);
         return;
     }
 
@@ -2805,8 +2819,8 @@ static void handle_file_picker_key(GuiState *st, SDL_Keycode key, int *running) 
         return;
     }
 
-    if (key == SDLK_q && running != NULL) {
-        *running = 0;
+    if ((void)running, key == SDLK_q) {
+        close_current_book(st);
         return;
     }
 
@@ -2879,8 +2893,8 @@ static void handle_link_picker_key(GuiState *st, SDL_Keycode key, int *running) 
         return;
     }
 
-    if (key == SDLK_q && running != NULL) {
-        *running = 0;
+    if ((void)running, key == SDLK_q) {
+        close_current_book(st);
         return;
     }
 
@@ -2941,8 +2955,8 @@ static void handle_image_picker_key(GuiState *st, SDL_Keycode key, int *running)
         return;
     }
 
-    if (key == SDLK_q && running != NULL) {
-        *running = 0;
+    if ((void)running, key == SDLK_q) {
+        close_current_book(st);
         return;
     }
 
@@ -2987,8 +3001,10 @@ static void handle_image_view_key(GuiState *st, SDL_Keycode key, int *running) {
         return;
     }
 
-    if (key == SDLK_q && running != NULL) {
-        *running = 0;
+    if ((void)running, key == SDLK_q) {
+        clear_image_texture(st);
+        set_status(st, "Closed image view");
+        st->screen = GUI_READER;
         return;
     }
 

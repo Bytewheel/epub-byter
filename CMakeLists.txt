@@ -5,7 +5,6 @@ include(CTest)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-option(BYTEWHEEL_ENABLE_NCURSES "Build ncurses frontend" OFF)
 option(BYTEWHEEL_ENABLE_GUI "Build SDL2 GUI frontend" ON)
 option(BYTEWHEEL_ENABLE_SIXEL "Enable SIXEL image rendering in terminal UIs" OFF)
 
@@ -65,21 +64,7 @@ if(BYTEWHEEL_ENABLE_SIXEL)
 endif()
 
 if(BYTEWHEEL_ENABLE_NCURSES)
-  if(WIN32)
-    message(WARNING "BYTEWHEEL_ENABLE_NCURSES requested on Windows, but ncurses build is skipped")
-  else()
-    pkg_check_modules(NCURSESW REQUIRED IMPORTED_TARGET ncursesw)
-    add_executable(bytewheel_ereader_ncurses
-      src/main_ncurses.c
-      src/ui_ncurses.c
-    )
-    target_link_libraries(bytewheel_ereader_ncurses PRIVATE bytewheel_core PkgConfig::NCURSESW)
-
-    if(BYTEWHEEL_ENABLE_SIXEL)
-      target_link_libraries(bytewheel_ereader_ncurses PRIVATE PkgConfig::SIXEL PkgConfig::TERMINAL_SDL2 PkgConfig::TERMINAL_SDL2_IMAGE)
-      target_compile_definitions(bytewheel_ereader_ncurses PRIVATE BYTEWHEEL_ENABLE_SIXEL=1)
-    endif()
-  endif()
+  message(WARNING "BYTEWHEEL_ENABLE_NCURSES is ignored: ncurses frontend has been removed")
 endif()
 
 if(BYTEWHEEL_ENABLE_GUI)

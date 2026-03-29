@@ -13,7 +13,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <sys/select.h>
 #include <sys/ioctl.h>
+#include <termios.h>
 #include <unistd.h>
 #endif
 
@@ -37,6 +39,11 @@ typedef struct {
     EpubImage entries[EPUB_MAX_IMAGES];
     size_t count;
 } CliImageCache;
+
+static int find_image_marker_in_line(const char *line,
+                                     const char **marker_start_out,
+                                     const char **marker_end_out,
+                                     size_t *index_out);
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
 static int init_sixel_image_backend(void) {
@@ -532,6 +539,111 @@ static int is_integer_string(const char *s) {
     return 1;
 }
 
+static int read_single_key(void) {
+#if defined(_WIN32)
+    return getchar();
+#else
+    struct termios oldt;
+    struct termios newt;
+    int ch;
+
+    if (!isatty(STDIN_FILENO)) {
+        return getchar();
+    }
+
+    if (tcgetattr(STDIN_FILENO, &oldt) != 0) {
+        return getchar();
+    }
+
+    newt = oldt;
+    newt.c_lflag &= (tcflag_t)~(ICANON | ECHO);
+    newt.c_cc[VMIN] = 1;
+    newt.c_cc[VTIME] = 0;
+    if (tcsetattr(STDIN_FILENO, TCSANOW, &newt) != 0) {
+        return getchar();
+    }
+
+    ch = getchar();
+    (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+    return ch;
+#endif
+}
+
+static int cli_wait_to_close_image(void) {
+    int ch;
+
+    printf("\nPress q (or Enter) to return...\n");
+    fflush(stdout);
+
+    while (1) {
+        ch = read_single_key();
+        if (ch == EOF) {
+            return 0;
+        }
+        if (ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r') {
+            return 0;
+        }
+    }
+}
+
+static int stdin_has_input(void) {
+#if defined(_WIN32)
+    return 0;
+#else
+    fd_set rfds;
+    struct timeval tv;
+    int rc;
+
+    if (!isatty(STDIN_FILENO)) {
+        return 0;
+    }
+
+    FD_ZERO(&rfds);
+    FD_SET(STDIN_FILENO, &rfds);
+    tv.tv_sec = 0;
+    tv.tv_usec = 0;
+    rc = select(STDIN_FILENO + 1, &rfds, NULL, NULL, &tv);
+    return rc > 0 ? 1 : 0;
+#endif
+}
+
+static int cli_try_read_mouse_click(void) {
+#if defined(_WIN32)
+    return 0;
+#else
+    int first;
+    int second;
+    int third;
+
+    if (!stdin_has_input()) {
+        return 0;
+    }
+
+    first = read_single_key();
+    if (first != 0x1b) {
+        return 0;
+    }
+
+    if (!stdin_has_input()) {
+        return 0;
+    }
+    second = read_single_key();
+    if (second != '[') {
+        return 0;
+    }
+
+    if (!stdin_has_input()) {
+        return 0;
+    }
+    third = read_single_key();
+    if (third == 'M' || third == '<') {
+        return 1;
+    }
+
+    return 0;
+#endif
+}
+
 static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const char *kind) {
     if (reader_runtime_open_special(lib, runtime, kind) != 0) {
         if (strcmp(kind, "toc") == 0) {
@@ -667,7 +779,6 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     size_t data_size = 0;
     int render_w;
     int render_h;
-    char wait_buf[32];
 
     if (runtime == NULL || img == NULL) {
         return -1;
@@ -692,17 +803,74 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
                                     &render_h);
 
     printf("\x1b[2J\x1b[H");
-    printf("Image: %s\n", img->label[0] != '\0' ? img->label : img->path);
-    printf("Press Enter to return...\n\n");
+    printf("Image: %s\n\n", img->label[0] != '\0' ? img->label : img->path);
 
     if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
         printf("[Image render failed]\n");
     }
 
     epub_free_bytes(data);
-    (void)fgets(wait_buf, sizeof(wait_buf), stdin);
+    (void)cli_wait_to_close_image();
     return 0;
 #endif
+}
+
+static int find_image_marker_on_current_page(const ReaderRuntime *runtime,
+                                             size_t max_lines,
+                                             size_t max_cols,
+                                             size_t *marker_indices,
+                                             size_t marker_cap,
+                                             size_t *marker_count_out) {
+    char *text = NULL;
+    size_t text_len = 0;
+    size_t start;
+    PageLayout layout;
+    size_t i;
+
+    if (runtime == NULL || marker_indices == NULL || marker_count_out == NULL || marker_cap == 0) {
+        return -1;
+    }
+
+    *marker_count_out = 0;
+
+    if (reader_runtime_load_current_text(runtime, &text, &text_len, NULL, READER_PAGE_CHARS) != 0) {
+        return -1;
+    }
+
+    if (pagination_page_start_for_offset(text,
+                                         text_len,
+                                         runtime->pos.char_offset,
+                                         max_lines,
+                                         max_cols,
+                                         &start) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    if (pagination_layout(text, text_len, start, max_lines, max_cols, &layout) != 0) {
+        epub_free_text(text);
+        return -1;
+    }
+
+    for (i = 0; i < layout.line_count && *marker_count_out < marker_cap; ++i) {
+        const char *line_text = layout.lines[i];
+        const char *marker_start;
+        const char *marker_end;
+        size_t image_index;
+
+        if (line_text == NULL) {
+            continue;
+        }
+
+        if (find_image_marker_in_line(line_text, &marker_start, &marker_end, &image_index) == 0) {
+            marker_indices[*marker_count_out] = image_index;
+            (*marker_count_out)++;
+        }
+    }
+
+    pagination_free(&layout);
+    epub_free_text(text);
+    return 0;
 }
 
 static int cli_render_inline_images(const ReaderRuntime *runtime,
@@ -1157,8 +1325,15 @@ static int cli_scrollback_mode(const CliScrollback *sb, size_t visible_lines) {
 static int cli_image_picker_and_view(const ReaderRuntime *runtime,
                                      const CliImageCache *cache,
                                      size_t term_rows,
-                                     size_t term_cols) {
+                                     size_t term_cols,
+                                     size_t max_lines,
+                                     size_t max_cols) {
     char input[64];
+    size_t page_markers[EPUB_MAX_IMAGES];
+    size_t marker_count = 0;
+    size_t i;
+    const EpubImage *page_images[EPUB_MAX_IMAGES];
+    size_t page_image_count = 0;
 
     if (runtime == NULL || cache == NULL) {
         return -1;
@@ -1169,7 +1344,49 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
         return 0;
     }
 
-    (void)cli_show_images(cache);
+    if (find_image_marker_on_current_page(runtime,
+                                          max_lines,
+                                          max_cols,
+                                          page_markers,
+                                          sizeof(page_markers) / sizeof(page_markers[0]),
+                                          &marker_count) != 0) {
+        printf("Failed to detect images on current page.\n");
+        return 0;
+    }
+
+    for (i = 0; i < marker_count && page_image_count < cache->count; ++i) {
+        size_t idx = page_markers[i];
+        size_t j;
+        int duplicate = 0;
+
+        if (idx >= cache->count) {
+            continue;
+        }
+
+        for (j = 0; j < page_image_count; ++j) {
+            if (page_images[j] == &cache->entries[idx]) {
+                duplicate = 1;
+                break;
+            }
+        }
+
+        if (!duplicate) {
+            page_images[page_image_count++] = &cache->entries[idx];
+        }
+    }
+
+    if (page_image_count == 0) {
+        printf("No images on current page.\n");
+        return 0;
+    }
+
+    printf("\nImages on current page (%zu):\n", page_image_count);
+    for (i = 0; i < page_image_count; ++i) {
+        const EpubImage *img = page_images[i];
+        const char *label = img->label[0] != '\0' ? img->label : img->path;
+        printf("  %3zu) %s\n", i + 1, label);
+    }
+
     printf("Enter image number to view larger/fullscreen (Enter to cancel): ");
     if (fgets(input, sizeof(input), stdin) == NULL) {
         printf("\n");
@@ -1188,12 +1405,12 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
 
     {
         unsigned long n = strtoul(input, NULL, 10);
-        if (n < 1 || n > cache->count) {
-            printf("Image number out of range (1-%zu).\n", cache->count);
+        if (n < 1 || n > page_image_count) {
+            printf("Image number out of range (1-%zu).\n", page_image_count);
             return 0;
         }
 
-        return cli_show_image_fullscreen(runtime, &cache->entries[n - 1], term_rows, term_cols);
+        return cli_show_image_fullscreen(runtime, page_images[n - 1], term_rows, term_cols);
     }
 }
 
@@ -1549,8 +1766,10 @@ static void print_reader_help(void) {
     printf("  images|img          List images; pick one for larger view\n");
     printf("  scroll|sc           Browse captured page scrollback\n");
     printf("  mouse|ms            Show mouse-support status\n");
+    printf("  q                   Close current book\n");
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
     printf("                      (images render inline with SIXEL)\n");
+    printf("                      (basic terminal mouse click opens scrollback if terminal reports mouse)\n");
 #else
     printf("                      (SIXEL disabled at build)\n");
 #endif
@@ -1590,6 +1809,13 @@ static int reader_session(Library *lib, const char *book_id) {
         if (fgets(line, sizeof(line), stdin) == NULL) {
             printf("\n");
             break;
+        }
+
+        if (cli_try_read_mouse_click()) {
+            if (show_scrollback_quick(&scrollback) != 0) {
+                printf("No scrollback available.\n");
+            }
+            continue;
         }
 
         trim_right(line);
@@ -1661,8 +1887,9 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "mouse", "ms", NULL, NULL)) {
-            printf("Mouse support is not available in this non-curses CLI mode.\n");
-            printf("Use command aliases for quick actions: 'z' (scrollback), 'img' (image viewer), number for link.\n");
+            printf("Terminal mouse support in this CLI is limited.\n");
+            printf("If your terminal reports mouse clicks as escape sequences, click opens scrollback.\n");
+            printf("Primary controls remain command aliases: 'z' (scrollback), 'img' (image viewer), number for link.\n");
             continue;
         }
 
@@ -1924,14 +2151,23 @@ static int reader_session(Library *lib, const char *book_id) {
         if (cmd_is(cmd, "images", "img", NULL, NULL)) {
             size_t term_rows = 0;
             size_t term_cols = 0;
+            size_t max_lines = 0;
+            size_t max_cols = 0;
 
             if (cli_refresh_images(&runtime, &image_cache) != 0) {
                 printf("Failed to collect images from current chapter.\n");
             } else {
                 cli_page_dims(&term_rows, &term_cols);
+                max_lines = term_rows;
+                max_cols = term_cols;
                 term_rows += 8;
                 term_cols += 2;
-                (void)cli_image_picker_and_view(&runtime, &image_cache, term_rows, term_cols);
+                (void)cli_image_picker_and_view(&runtime,
+                                                &image_cache,
+                                                term_rows,
+                                                term_cols,
+                                                max_lines,
+                                                max_cols);
             }
             continue;
         }
@@ -1960,7 +2196,12 @@ static int reader_session(Library *lib, const char *book_id) {
             }
         }
 
-        if (cmd_is(cmd, "back", "b", "quit", "q") || strcmp(cmd, "exit") == 0) {
+        if (cmd_is(cmd, "back", "b", NULL, NULL) || strcmp(cmd, "q") == 0) {
+            reader_runtime_save_position(lib, &runtime);
+            break;
+        }
+
+        if (strcmp(cmd, "quit") == 0 || strcmp(cmd, "exit") == 0) {
             reader_runtime_save_position(lib, &runtime);
             break;
         }

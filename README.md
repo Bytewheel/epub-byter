@@ -6,7 +6,6 @@ A cross-platform eReader project in C with EPUB support, multi-book library mana
 
 - Core EPUB reader engine (`bytewheel_core`)
 - Terminal CLI app (`bytewheel_ereader`)
-- Optional ncurses TUI app (`bytewheel_ereader_ncurses`)
 - SDL2 desktop GUI app (`bytewheel_ereader_gui`)
 
 ## Features
@@ -29,7 +28,6 @@ Required for core + CLI:
 
 Optional:
 
-- ncurses TUI: `ncursesw`
 - GUI: `SDL2`, `SDL2_ttf`
 - GUI images: `SDL2_image`
 - TUI image rendering (optional): `libsixel` (`-DBYTEWHEEL_ENABLE_SIXEL=ON`)
@@ -39,22 +37,21 @@ Optional:
 Minimal (core + CLI only):
 
 ```bash
-cmake -S . -B build -DBYTEWHEEL_ENABLE_NCURSES=OFF -DBYTEWHEEL_ENABLE_GUI=OFF
+cmake -S . -B build -DBYTEWHEEL_ENABLE_GUI=OFF
 cmake --build build
 ```
 
-With ncurses and GUI:
+With GUI:
 
 ```bash
-cmake -S . -B build -DBYTEWHEEL_ENABLE_NCURSES=ON -DBYTEWHEEL_ENABLE_GUI=ON
+cmake -S . -B build -DBYTEWHEEL_ENABLE_GUI=ON
 cmake --build build
 ```
 
-With SIXEL-enabled TUIs:
+With SIXEL-enabled terminal CLI + GUI:
 
 ```bash
 cmake -S . -B build \
-  -DBYTEWHEEL_ENABLE_NCURSES=ON \
   -DBYTEWHEEL_ENABLE_GUI=ON \
   -DBYTEWHEEL_ENABLE_SIXEL=ON
 cmake --build build
@@ -66,12 +63,6 @@ CLI:
 
 ```bash
 ./build/bytewheel_ereader
-```
-
-ncurses (when enabled):
-
-```bash
-./build/bytewheel_ereader_ncurses
 ```
 
 GUI (when enabled):
@@ -105,30 +96,16 @@ GUI controls:
 - Library: `A` file picker, `/` manual path, `1` light, `2` dark, `3` system, `T` open TOC, `I` open index
 - File picker: arrows to navigate, Enter to open/select, Backspace parent, `r` refresh, `/` manual path
 - Reader: adaptive page layout with line-safe wrapping and hyphen continuation for split words plus inline image blocks; `L` links picker, `V` image picker, `T` TOC, `I` index
-- Link picker: arrows move selection, Enter opens link, mouse click opens clicked link, `Esc` closes picker
-- Image picker: arrows move selection, Enter opens image view, `Esc` closes picker
-- Image view: `Esc` back to image picker, `Up/Down` previous/next image
-
-ncurses controls:
-
-- Library: `a` file picker, `/` manual path, arrows navigate, Enter open, `t` TOC, `i` index
-- File picker: arrows navigate, Enter select/open, Backspace parent, `r` refresh, `Esc` cancel, `/` manual path
-- Reader: `q` quits app globally; pages use adaptive line wrapping with hyphen continuation and inline SIXEL images when enabled; header shows `SIXEL:on/off`; `l` links picker, `v` image picker, `t` TOC, `i` index
-- Link picker: arrows move selection, Enter opens link, `Esc` closes picker
-- Image picker: arrows move selection, Enter views image, `Esc` closes picker
-
-If built with SIXEL support, ncurses can render chapter images inline. To disable SIXEL at runtime:
-
-```bash
-BYTEWHEEL_TUI_SIXEL=0 ./build/bytewheel_ereader_ncurses
-```
+- Link picker: arrows move selection, Enter opens link, mouse click selects, mouse double-click opens, `Esc` closes picker
+- Image picker: arrows move selection, Enter opens image view, mouse click selects, mouse double-click opens, `Esc` closes picker
+- Image view: `Esc` back to image picker, `Q` closes image view to reader, `Up/Down` previous/next image
 
 If built with SIXEL support, CLI also renders chapter images inline when `[IMG:N]` markers appear.
 
 CLI abbreviations:
 
 - Library: `h` help, `a` add, `l` list, `o` open, `m` marks, `q` quit
-- Reader: `h` help, `s` show, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `t` toc, `ix` index, `ln` links, `img` images, `b`/`q` back
+- Reader: `h` help, `s` show, `z`/`more` quick scrollback, `sc`/`scroll` scrollback browser, `n`/`f` next, `p` prev, `g` goto, `pg` page, `w` where, `m` mark, `ml` marks, `j` jump, `t` toc, `ix` index, `ln` links, `img` images-on-page/fullscreen, `b`/`q` back
 
 ## CLI Commands
 

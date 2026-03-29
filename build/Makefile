@@ -517,19 +517,6 @@ bytewheel_ereader/fast:
 .PHONY : bytewheel_ereader/fast
 
 #=============================================================================
-# Target rules for targets named bytewheel_ereader_ncurses
-
-# Build rule for target.
-bytewheel_ereader_ncurses: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 bytewheel_ereader_ncurses
-.PHONY : bytewheel_ereader_ncurses
-
-# fast build rule for target.
-bytewheel_ereader_ncurses/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/build
-.PHONY : bytewheel_ereader_ncurses/fast
-
-#=============================================================================
 # Target rules for targets named bytewheel_ereader_gui
 
 # Build rule for target.
@@ -699,30 +686,6 @@ src/main_gui.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_gui.dir/build.make CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.s
 .PHONY : src/main_gui.c.s
 
-src/main_ncurses.o: src/main_ncurses.c.o
-.PHONY : src/main_ncurses.o
-
-# target to build an object file
-src/main_ncurses.c.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o
-.PHONY : src/main_ncurses.c.o
-
-src/main_ncurses.i: src/main_ncurses.c.i
-.PHONY : src/main_ncurses.i
-
-# target to preprocess a source file
-src/main_ncurses.c.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.i
-.PHONY : src/main_ncurses.c.i
-
-src/main_ncurses.s: src/main_ncurses.c.s
-.PHONY : src/main_ncurses.s
-
-# target to generate assembly for a file
-src/main_ncurses.c.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.s
-.PHONY : src/main_ncurses.c.s
-
 src/pagination.o: src/pagination.c.o
 .PHONY : src/pagination.o
 
@@ -794,30 +757,6 @@ src/reader_runtime.s: src/reader_runtime.c.s
 src/reader_runtime.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_core.dir/build.make CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.s
 .PHONY : src/reader_runtime.c.s
-
-src/ui_ncurses.o: src/ui_ncurses.c.o
-.PHONY : src/ui_ncurses.o
-
-# target to build an object file
-src/ui_ncurses.c.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o
-.PHONY : src/ui_ncurses.c.o
-
-src/ui_ncurses.i: src/ui_ncurses.c.i
-.PHONY : src/ui_ncurses.i
-
-# target to preprocess a source file
-src/ui_ncurses.c.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.i
-.PHONY : src/ui_ncurses.c.i
-
-src/ui_ncurses.s: src/ui_ncurses.c.s
-.PHONY : src/ui_ncurses.s
-
-# target to generate assembly for a file
-src/ui_ncurses.c.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/bytewheel_ereader_ncurses.dir/build.make CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.s
-.PHONY : src/ui_ncurses.c.s
 
 src/ui_sdl.o: src/ui_sdl.c.o
 .PHONY : src/ui_sdl.o
@@ -907,7 +846,6 @@ help:
 	@echo "... bytewheel_core"
 	@echo "... bytewheel_ereader"
 	@echo "... bytewheel_ereader_gui"
-	@echo "... bytewheel_ereader_ncurses"
 	@echo "... bytewheel_smoke_test"
 	@echo "... src/epub.o"
 	@echo "... src/epub.i"
@@ -927,9 +865,6 @@ help:
 	@echo "... src/main_gui.o"
 	@echo "... src/main_gui.i"
 	@echo "... src/main_gui.s"
-	@echo "... src/main_ncurses.o"
-	@echo "... src/main_ncurses.i"
-	@echo "... src/main_ncurses.s"
 	@echo "... src/pagination.o"
 	@echo "... src/pagination.i"
 	@echo "... src/pagination.s"
@@ -939,9 +874,6 @@ help:
 	@echo "... src/reader_runtime.o"
 	@echo "... src/reader_runtime.i"
 	@echo "... src/reader_runtime.s"
-	@echo "... src/ui_ncurses.o"
-	@echo "... src/ui_ncurses.i"
-	@echo "... src/ui_ncurses.s"
 	@echo "... src/ui_sdl.o"
 	@echo "... src/ui_sdl.i"
 	@echo "... src/ui_sdl.s"

@@ -20,7 +20,7 @@ BUILD_TESTING:BOOL=ON
 //Build SDL2 GUI frontend
 BYTEWHEEL_ENABLE_GUI:BOOL=ON
 
-//Build ncurses frontend
+//Build ncurses frontend (deprecated, ignored)
 BYTEWHEEL_ENABLE_NCURSES:BOOL=ON
 
 //Enable SIXEL image rendering in terminal UIs
