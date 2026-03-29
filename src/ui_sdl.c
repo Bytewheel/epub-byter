@@ -718,6 +718,26 @@ static int parse_image_marker_index(const char *line_text, size_t *index_out) {
     return 0;
 }
 
+static const char *image_marker_tail_text(const char *line_text) {
+    const char *tail;
+
+    if (line_text == NULL) {
+        return NULL;
+    }
+
+    tail = strchr(line_text, ']');
+    if (tail == NULL) {
+        return NULL;
+    }
+
+    tail++;
+    while (*tail != '\0' && isspace((unsigned char)*tail)) {
+        tail++;
+    }
+
+    return *tail != '\0' ? tail : NULL;
+}
+
 static void set_status(GuiState *st, const char *msg) {
     if (st == NULL || msg == NULL) {
         return;
@@ -1450,6 +1470,7 @@ static void render_reader(GuiState *st) {
     for (i = 0; i < (int)layout.line_count && y + line_h <= page.y + page.h - 12; ++i) {
         const char *line_text = layout.lines[(size_t)i];
         size_t image_index = 0;
+        const char *tail = image_marker_tail_text(line_text);
 
         if (parse_image_marker_index(line_text, &image_index) == 0) {
             if (image_index < st->image_count) {
@@ -1512,14 +1533,10 @@ static void render_reader(GuiState *st) {
                     break;
                 }
 
-                {
-                    char marker[EPUB_IMAGE_LABEL_MAX + 32];
-                    snprintf(marker,
-                             sizeof(marker),
-                             "[Image %zu] %s",
-                             image_index + 1,
-                             img->label[0] != '\0' ? img->label : img->path);
-                    draw_text(st->renderer, st->font_main, st->theme.accent, content_x, y, marker);
+                if (tail != NULL) {
+                    char inline_text[PATH_MAX_LEN];
+                    copy_limited(inline_text, sizeof(inline_text), tail, 100);
+                    draw_text(st->renderer, st->font_main, st->theme.ink, content_x, y, inline_text);
                 }
 
                 rounded_box(st->renderer, img_box, 10, st->theme.card, st->theme.panel_border, 1);
@@ -1572,6 +1589,16 @@ static void render_reader(GuiState *st) {
                 y += line_h + (estimated_rows * line_h) + 8;
                 continue;
             }
+
+            if (tail != NULL) {
+                char inline_text[PATH_MAX_LEN];
+                copy_limited(inline_text, sizeof(inline_text), tail, 100);
+                draw_text(st->renderer, st->font_main, st->theme.ink, content_x, y, inline_text);
+                y += line_h;
+                continue;
+            }
+
+            continue;
         }
 
         draw_text(st->renderer, st->font_main, st->theme.ink, content_x, y, line_text);

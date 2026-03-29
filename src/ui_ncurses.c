@@ -189,8 +189,6 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
     size_t total_bytes;
     size_t sent = 0;
     int first = 1;
-    int cell_cols;
-    int cell_rows;
 
     if (pixels == NULL || image_width <= 0 || image_height <= 0) {
         return -1;
@@ -201,14 +199,8 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
         return -1;
     }
 
-    cell_cols = width_px > 0 ? width_px / 8 : 80;
-    cell_rows = height_px > 0 ? height_px / 16 : 12;
-    if (cell_cols < 1) {
-        cell_cols = 1;
-    }
-    if (cell_rows < 1) {
-        cell_rows = 1;
-    }
+    (void)width_px;
+    (void)height_px;
 
     while (sent < total_bytes) {
         size_t chunk = total_bytes - sent;
@@ -230,11 +222,9 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
 
         more = (sent + chunk < total_bytes) ? 1 : 0;
         if (first) {
-            printf("\x1b_Ga=T,f=24,s=%d,v=%d,c=%d,r=%d,m=%d;%s\x1b\\",
+            printf("\x1b_Ga=T,f=24,s=%d,v=%d,m=%d;%s\x1b\\",
                    image_width,
                    image_height,
-                   cell_cols,
-                   cell_rows,
                    more,
                    encoded);
             first = 0;
@@ -502,6 +492,26 @@ static int parse_image_marker_index(const char *line_text, size_t *index_out) {
 
     *index_out = (size_t)(n - 1);
     return 0;
+}
+
+static const char *image_marker_tail_text(const char *line_text) {
+    const char *tail;
+
+    if (line_text == NULL) {
+        return NULL;
+    }
+
+    tail = strchr(line_text, ']');
+    if (tail == NULL) {
+        return NULL;
+    }
+
+    tail++;
+    while (*tail != '\0' && isspace((unsigned char)*tail)) {
+        tail++;
+    }
+
+    return *tail != '\0' ? tail : NULL;
 }
 
 static void set_status(NcursesState *st, const char *msg) {
@@ -1014,6 +1024,7 @@ static int render_reader_page(NcursesState *st) {
         size_t image_index = 0;
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
         if (parse_image_marker_index(line_text, &image_index) == 0) {
+            const char *tail = image_marker_tail_text(line_text);
             if (image_index < st->image_count) {
                 const EpubImage *img = &st->image_entries[image_index];
                 int image_cell_rows = inline_image_cell_rows(rows);
@@ -1022,11 +1033,9 @@ static int render_reader_page(NcursesState *st) {
 
                 move(y, 0);
                 clrtoeol();
-                mvprintw(y,
-                         0,
-                         "[Image %zu] %s",
-                         image_index + 1,
-                         img->label[0] != '\0' ? img->label : img->path);
+                if (tail != NULL) {
+                    mvprintw(y, 0, "%s", tail);
+                }
                 if (st->sixel_enabled && pending_count < (sizeof(pending_images) / sizeof(pending_images[0]))) {
                     pending_images[pending_count].img = img;
                     pending_images[pending_count].row = y + 1;
@@ -1041,7 +1050,9 @@ static int render_reader_page(NcursesState *st) {
             } else {
                 move(y, 0);
                 clrtoeol();
-                mvprintw(y, 0, "[Image %zu unavailable]", image_index + 1);
+                if (tail != NULL) {
+                    mvprintw(y, 0, "%s", tail);
+                }
                 y++;
             }
             continue;

@@ -130,8 +130,6 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
     size_t total_bytes;
     size_t sent = 0;
     int first = 1;
-    int cell_cols;
-    int cell_rows;
 
     if (pixels == NULL || image_width <= 0 || image_height <= 0) {
         return -1;
@@ -142,14 +140,8 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
         return -1;
     }
 
-    cell_cols = width_px > 0 ? width_px / 8 : 80;
-    cell_rows = height_px > 0 ? height_px / 16 : 12;
-    if (cell_cols < 1) {
-        cell_cols = 1;
-    }
-    if (cell_rows < 1) {
-        cell_rows = 1;
-    }
+    (void)width_px;
+    (void)height_px;
 
     while (sent < total_bytes) {
         size_t chunk = total_bytes - sent;
@@ -171,11 +163,9 @@ static int kitty_draw_rgb24(const unsigned char *pixels,
 
         more = (sent + chunk < total_bytes) ? 1 : 0;
         if (first) {
-            printf("\x1b_Ga=T,f=24,s=%d,v=%d,c=%d,r=%d,m=%d;%s\x1b\\",
+            printf("\x1b_Ga=T,f=24,s=%d,v=%d,m=%d;%s\x1b\\",
                    image_width,
                    image_height,
-                   cell_cols,
-                   cell_rows,
                    more,
                    encoded);
             first = 0;
@@ -568,6 +558,7 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
     return 0;
 #else
     const char *p = marker;
+    char tail_buf[EPUB_IMAGE_LABEL_MAX + 16];
 
     if (runtime == NULL || marker == NULL || cache == NULL || cache->count == 0) {
         return 0;
@@ -585,11 +576,23 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
             const EpubImage *img = &cache->entries[n - 1];
             unsigned char *data = NULL;
             size_t data_size = 0;
+            const char *tail = marker_end + 1;
 
             if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) == 0 &&
                 data != NULL &&
                 data_size > 0) {
-                printf("[Image %lu] %s\n", n, img->label[0] != '\0' ? img->label : img->path);
+                while (*tail != '\0' && isspace((unsigned char)*tail)) {
+                    tail++;
+                }
+
+                if (*tail != '\0') {
+                    copy_safe(tail_buf, sizeof(tail_buf), tail);
+                    trim_right(tail_buf);
+                    if (tail_buf[0] != '\0') {
+                        printf("%s\n", tail_buf);
+                    }
+                }
+
                 if (sixel_draw_image_bytes(data,
                                            data_size,
                                            (int)((term_cols > 20 ? term_cols - 2 : term_cols) * 8),
@@ -792,7 +795,6 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
 
     for (i = 0; i < layout.line_count; ++i) {
         const char *line_text = layout.lines[i];
-        printf("%s\n", line_text);
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
         if (line_text != NULL && strncmp(line_text, "[IMG:", 5) == 0) {
             (void)cli_render_inline_images(runtime,
@@ -800,8 +802,10 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
                                            &image_cache,
                                            max_lines + 8,
                                            max_cols + 2);
+            continue;
         }
 #endif
+        printf("%s\n", line_text);
     }
 
     printf("----------------------------------------\n");
