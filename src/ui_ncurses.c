@@ -514,53 +514,200 @@ static void clear_previous_inline_images(InlineImageArea *areas,
 }
 #endif
 
-static int parse_image_marker_index(const char *line_text, size_t *index_out) {
-    const char *start;
-    const char *end;
+static int split_line_around_marker(const char *line_text,
+                                    char *before_out,
+                                    size_t before_size,
+                                    size_t *index_out,
+                                    char *after_out,
+                                    size_t after_size) {
+    const char *marker_start;
+    const char *marker_end;
+    const char *num_start;
     char *parse_end = NULL;
     unsigned long n;
+    size_t before_len;
+    size_t after_len;
 
-    if (line_text == NULL || index_out == NULL) {
+    if (before_out != NULL && before_size > 0) {
+        before_out[0] = '\0';
+    }
+    if (after_out != NULL && after_size > 0) {
+        after_out[0] = '\0';
+    }
+    if (index_out != NULL) {
+        *index_out = 0;
+    }
+
+    if (line_text == NULL || before_out == NULL || after_out == NULL || index_out == NULL ||
+        before_size == 0 || after_size == 0) {
         return -1;
     }
 
-    if (strncmp(line_text, "[IMG:", 5) != 0) {
+    marker_start = strstr(line_text, "[IMG:");
+    if (marker_start == NULL) {
         return -1;
     }
 
-    start = line_text + 5;
-    end = strchr(start, ']');
-    if (end == NULL || end == start) {
+    marker_end = strchr(marker_start, ']');
+    if (marker_end == NULL || marker_end <= marker_start + 5) {
         return -1;
     }
 
-    n = strtoul(start, &parse_end, 10);
-    if (parse_end != end || n == 0) {
+    num_start = marker_start + 5;
+    n = strtoul(num_start, &parse_end, 10);
+    if (parse_end != marker_end || n == 0) {
         return -1;
     }
-
     *index_out = (size_t)(n - 1);
+
+    before_len = (size_t)(marker_start - line_text);
+    after_len = strlen(marker_end + 1);
+    if (before_len >= before_size) {
+        before_len = before_size - 1;
+    }
+    if (after_len >= after_size) {
+        after_len = after_size - 1;
+    }
+
+    memcpy(before_out, line_text, before_len);
+    before_out[before_len] = '\0';
+    memcpy(after_out, marker_end + 1, after_len);
+    after_out[after_len] = '\0';
+
+    {
+        char *s = before_out;
+        char *e = before_out + strlen(before_out);
+        while (*s != '\0' && isspace((unsigned char)*s)) {
+            s++;
+        }
+        while (e > s && isspace((unsigned char)*(e - 1))) {
+            e--;
+        }
+        if (s != before_out) {
+            memmove(before_out, s, (size_t)(e - s));
+        }
+        before_out[e - s] = '\0';
+    }
+
+    {
+        char *s = after_out;
+        char *e = after_out + strlen(after_out);
+        while (*s != '\0' && isspace((unsigned char)*s)) {
+            s++;
+        }
+        while (e > s && isspace((unsigned char)*(e - 1))) {
+            e--;
+        }
+        if (s != after_out) {
+            memmove(after_out, s, (size_t)(e - s));
+        }
+        after_out[e - s] = '\0';
+    }
+
     return 0;
 }
 
-static const char *image_marker_tail_text(const char *line_text) {
-    const char *tail;
+static int starts_with_literal(const char *text, const char *prefix) {
+    size_t i;
+
+    if (text == NULL || prefix == NULL) {
+        return 0;
+    }
+
+    for (i = 0; prefix[i] != '\0'; ++i) {
+        if (text[i] == '\0' || text[i] != prefix[i]) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static int heading_level_from_line(const char *line_text) {
+    int level = 0;
 
     if (line_text == NULL) {
-        return NULL;
+        return 0;
     }
 
-    tail = strchr(line_text, ']');
-    if (tail == NULL) {
-        return NULL;
+    while (line_text[level] == '#' && level < 6) {
+        level++;
     }
 
-    tail++;
-    while (*tail != '\0' && isspace((unsigned char)*tail)) {
-        tail++;
+    if (level > 0 && line_text[level] == ' ') {
+        return level;
     }
 
-    return *tail != '\0' ? tail : NULL;
+    return 0;
+}
+
+static int is_horizontal_rule_line(const char *line_text) {
+    int dashes = 0;
+    size_t i;
+
+    if (line_text == NULL) {
+        return 0;
+    }
+
+    for (i = 0; line_text[i] != '\0'; ++i) {
+        if (line_text[i] == '-') {
+            dashes++;
+        } else if (!isspace((unsigned char)line_text[i])) {
+            return 0;
+        }
+    }
+
+    return dashes >= 3;
+}
+
+static void draw_reader_text_line(int y, int cols, const char *line_text) {
+    int attrs = 0;
+    int x = 0;
+    int heading_level;
+    const char *text = line_text;
+
+    if (line_text == NULL || cols <= 1) {
+        return;
+    }
+
+    move(y, 0);
+    clrtoeol();
+
+    if (is_horizontal_rule_line(line_text)) {
+        mvhline(y, 0, '-', cols - 1);
+        return;
+    }
+
+    heading_level = heading_level_from_line(line_text);
+    if (heading_level > 0) {
+        attrs |= A_BOLD;
+        text = line_text + heading_level;
+        while (*text == ' ') {
+            text++;
+        }
+        x = heading_level > 1 ? heading_level - 1 : 0;
+    } else if (starts_with_literal(line_text, "> ")) {
+        attrs |= A_DIM;
+        text = line_text + 2;
+        x = 2;
+    } else if (starts_with_literal(line_text, "Caption: ")) {
+        attrs |= A_DIM;
+        x = 1;
+    } else if (starts_with_literal(line_text, "* ")) {
+        x = 2;
+    }
+
+    if (attrs != 0) {
+        attron(attrs);
+    }
+
+    if (x < cols - 1) {
+        mvaddnstr(y, x, text, cols - x - 1);
+    }
+
+    if (attrs != 0) {
+        attroff(attrs);
+    }
 }
 
 static void set_status(NcursesState *st, const char *msg) {
@@ -947,16 +1094,16 @@ static int inline_image_cell_rows(int rows) {
     int image_rows;
 
     if (rows < 8) {
-        return 3;
+        return 4;
     }
 
     body_rows = rows - 5;
-    image_rows = body_rows / 3;
-    if (image_rows < 3) {
-        image_rows = 3;
+    image_rows = body_rows / 2;
+    if (image_rows < 4) {
+        image_rows = 4;
     }
-    if (image_rows > 10) {
-        image_rows = 10;
+    if (image_rows > 14) {
+        image_rows = 14;
     }
 
     return image_rows;
@@ -1077,46 +1224,61 @@ static int render_reader_page(NcursesState *st) {
     for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
         const char *line_text = layout.lines[i];
         size_t image_index = 0;
+        char before_text[PATH_MAX_LEN];
+        char after_text[PATH_MAX_LEN];
+        int heading_level;
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
-        if (parse_image_marker_index(line_text, &image_index) == 0) {
-            const char *tail = image_marker_tail_text(line_text);
+        if (split_line_around_marker(line_text,
+                                     before_text,
+                                     sizeof(before_text),
+                                     &image_index,
+                                     after_text,
+                                     sizeof(after_text)) == 0) {
+            if (before_text[0] != '\0' && y < rows - 1) {
+                draw_reader_text_line(y, cols, before_text);
+                heading_level = heading_level_from_line(before_text);
+                y += heading_level > 0 ? 2 : 1;
+            }
+
             if (image_index < st->image_count) {
                 const EpubImage *img = &st->image_entries[image_index];
                 int image_cell_rows = inline_image_cell_rows(rows);
                 int width_px = (cols > 20 ? cols - 2 : cols) * 8;
                 int height_px = image_cell_rows * 16;
 
-                move(y, 0);
-                clrtoeol();
-                if (tail != NULL) {
-                    mvprintw(y, 0, "%s", tail);
+                if (after_text[0] != '\0' && y < rows - 1) {
+                    draw_reader_text_line(y, cols, after_text);
+                    heading_level = heading_level_from_line(after_text);
+                    y += heading_level > 0 ? 2 : 1;
                 }
+
                 if (st->sixel_enabled && pending_count < (sizeof(pending_images) / sizeof(pending_images[0]))) {
                     pending_images[pending_count].img = img;
-                    pending_images[pending_count].row = y + 1;
+                    pending_images[pending_count].row = y;
                     pending_images[pending_count].width_px = width_px;
                     pending_images[pending_count].height_px = height_px;
                     pending_count++;
                 }
-                y += (1 + image_cell_rows);
+
+                y += image_cell_rows + 1;
                 if (y >= rows - 1) {
                     break;
                 }
             } else {
-                move(y, 0);
-                clrtoeol();
-                if (tail != NULL) {
-                    mvprintw(y, 0, "%s", tail);
+                if (after_text[0] != '\0') {
+                    draw_reader_text_line(y, cols, after_text);
+                    heading_level = heading_level_from_line(after_text);
+                    y += heading_level > 0 ? 2 : 1;
+                } else {
+                    y++;
                 }
-                y++;
             }
             continue;
         }
 #endif
-        move(y, 0);
-        clrtoeol();
-        mvaddstr(y, 0, line_text);
-        y++;
+        draw_reader_text_line(y, cols, line_text);
+        heading_level = heading_level_from_line(line_text);
+        y += heading_level > 0 ? 2 : 1;
     }
 
     pagination_free(&layout);

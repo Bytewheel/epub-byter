@@ -37,8 +37,6 @@ typedef struct {
     size_t count;
 } CliImageCache;
 
-static int show_current_page(Library *lib, ReaderRuntime *runtime);
-
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
 static int init_sixel_image_backend(void) {
     static int state = -1;
@@ -1071,34 +1069,6 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
 
     printf("----------------------------------------\n");
     pagination_free(&layout);
-    return 0;
-}
-
-static int show_current_page(Library *lib, ReaderRuntime *runtime) {
-    char *text = NULL;
-    size_t text_len = 0;
-
-    if (runtime->epub.chapter_count == 0) {
-        printf("This EPUB has no readable chapters.\n");
-        return -1;
-    }
-
-    if (reader_runtime_load_current_text(runtime,
-                                         &text,
-                                         &text_len,
-                                         NULL,
-                                         READER_PAGE_CHARS) != 0) {
-        printf("Failed to read chapter %zu.\n", runtime->pos.chapter + 1);
-        return -1;
-    }
-
-    if (print_page(lib, runtime, text, text_len) != 0) {
-        epub_free_text(text);
-        printf("Failed to paginate chapter %zu.\n", runtime->pos.chapter + 1);
-        return -1;
-    }
-
-    epub_free_text(text);
     return 0;
 }
 
