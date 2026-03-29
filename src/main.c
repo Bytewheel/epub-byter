@@ -61,6 +61,12 @@ typedef struct {
 } CliPageLinkHit;
 
 typedef struct {
+    int row_start;
+    int row_end;
+    size_t image_idx;
+} CliPageImageHit;
+
+typedef struct {
     EpubLink links[CLI_LINK_PICKER_LIMIT];
     size_t link_count;
     char source_chapter[PATH_MAX_LEN];
@@ -68,7 +74,13 @@ typedef struct {
     size_t hit_count;
 } CliPageLinkMap;
 
+typedef struct {
+    CliPageImageHit hits[EPUB_MAX_IMAGES];
+    size_t hit_count;
+} CliPageImageMap;
+
 static CliPageLinkMap g_cli_page_link_map;
+static CliPageImageMap g_cli_page_image_map;
 
 static int find_image_marker_in_line(const char *line,
                                      const char **marker_start_out,
@@ -79,6 +91,10 @@ static int starts_with_prefix_ci(const char *text, const char *prefix);
 static const char *display_image_label(const EpubImage *img,
                                        char *buf,
                                        size_t buf_size);
+static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
+                                     const EpubImage *img,
+                                     size_t term_rows,
+                                     size_t term_cols);
 
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
 static int init_sixel_image_backend(void) {
@@ -999,6 +1015,10 @@ static void reset_cli_page_link_map(void) {
     memset(&g_cli_page_link_map, 0, sizeof(g_cli_page_link_map));
 }
 
+static void reset_cli_page_image_map(void) {
+    memset(&g_cli_page_image_map, 0, sizeof(g_cli_page_image_map));
+}
+
 static void record_cli_page_link_hit(int row_start,
                                      int row_end,
                                      int col_start,
@@ -1014,6 +1034,17 @@ static void record_cli_page_link_hit(int row_start,
     g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].col_end = col_end;
     g_cli_page_link_map.hits[g_cli_page_link_map.hit_count].link_idx = link_idx;
     g_cli_page_link_map.hit_count++;
+}
+
+static void record_cli_page_image_hit(int row_start, int row_end, size_t image_idx) {
+    if (g_cli_page_image_map.hit_count >= EPUB_MAX_IMAGES) {
+        return;
+    }
+
+    g_cli_page_image_map.hits[g_cli_page_image_map.hit_count].row_start = row_start;
+    g_cli_page_image_map.hits[g_cli_page_image_map.hit_count].row_end = row_end;
+    g_cli_page_image_map.hits[g_cli_page_image_map.hit_count].image_idx = image_idx;
+    g_cli_page_image_map.hit_count++;
 }
 
 static int open_cli_link_by_index(Library *lib,
@@ -1065,6 +1096,9 @@ static int open_cli_link_by_index(Library *lib,
 static int open_cli_link_from_mouse_sequence(const char *line,
                                              Library *lib,
                                              ReaderRuntime *runtime,
+                                             const CliImageCache *image_cache,
+                                             size_t term_rows,
+                                             size_t term_cols,
                                              int *navigated_out) {
     int b = -1;
     int x = -1;
@@ -1099,32 +1133,46 @@ static int open_cli_link_from_mouse_sequence(const char *line,
         return 1;
     }
 
-    if (g_cli_page_link_map.hit_count == 0 || g_cli_page_link_map.link_count == 0) {
-        return 1;
-    }
-
-    for (i = 0; i < g_cli_page_link_map.hit_count; ++i) {
-        if (y >= g_cli_page_link_map.hits[i].row_start && y <= g_cli_page_link_map.hits[i].row_end &&
-            x >= g_cli_page_link_map.hits[i].col_start && x <= g_cli_page_link_map.hits[i].col_end) {
-            best_i = i;
-            break;
+    if (g_cli_page_link_map.hit_count > 0 && g_cli_page_link_map.link_count > 0) {
+        size_t row_match = (size_t)-1;
+        for (i = 0; i < g_cli_page_link_map.hit_count; ++i) {
+            if (y >= g_cli_page_link_map.hits[i].row_start && y <= g_cli_page_link_map.hits[i].row_end) {
+                if (row_match == (size_t)-1) {
+                    row_match = i;
+                }
+                if (x >= g_cli_page_link_map.hits[i].col_start && x <= g_cli_page_link_map.hits[i].col_end) {
+                    best_i = i;
+                    break;
+                }
+            }
+        }
+        if (best_i == (size_t)-1) {
+            best_i = row_match;
         }
     }
 
-    if (best_i == (size_t)-1) {
-        return 1;
-    }
-
-    (void)open_cli_link_by_index(lib,
-                                 runtime,
-                                 g_cli_page_link_map.source_chapter,
-                                 g_cli_page_link_map.links,
-                                 g_cli_page_link_map.link_count,
-                                 g_cli_page_link_map.hits[best_i].link_idx,
-                                 &navigated);
-    if (isatty(STDOUT_FILENO)) {
-        printf("\x1b[1A\r\x1b[K");
-        fflush(stdout);
+    if (best_i != (size_t)-1 && g_cli_page_link_map.link_count > 0) {
+        (void)open_cli_link_by_index(lib,
+                                     runtime,
+                                     g_cli_page_link_map.source_chapter,
+                                     g_cli_page_link_map.links,
+                                     g_cli_page_link_map.link_count,
+                                     g_cli_page_link_map.hits[best_i].link_idx,
+                                     &navigated);
+    } else {
+        for (i = 0; i < g_cli_page_image_map.hit_count; ++i) {
+            if (y >= g_cli_page_image_map.hits[i].row_start && y <= g_cli_page_image_map.hits[i].row_end) {
+                size_t img_idx = g_cli_page_image_map.hits[i].image_idx;
+                if (image_cache != NULL && img_idx < image_cache->count) {
+                    (void)cli_show_image_fullscreen(runtime,
+                                                    &image_cache->entries[img_idx],
+                                                    term_rows,
+                                                    term_cols);
+                    navigated = 1;
+                }
+                break;
+            }
+        }
     }
     if (navigated_out != NULL) {
         *navigated_out = navigated;
@@ -1495,8 +1543,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         title_rows += (int)caption_lines;
     }
 
-    base_w = (int)(term_cols * 8 * 2.15f);
-    base_h = (int)((term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : term_rows) * 16 * 2.05f);
+    base_w = (int)(term_cols * 8 * 2.55f);
+    base_h = (int)((term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : term_rows) * 16 * 2.45f);
     render_w = base_w;
     render_h = base_h;
 
@@ -1548,7 +1596,7 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
                     top_pad = (free_lines - approx_img_rows) / 2;
                 }
                 if (top_pad > 0) {
-                    printf("\x1b[%zuB", top_pad + 4);
+                    printf("\x1b[%zuB", top_pad + 5);
                 }
                 printf("\x1b[%zuG", term_cols / 3 > 1 ? term_cols / 3 : 1);
             }
@@ -1682,17 +1730,32 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
                                     const char *marker,
                                     const CliImageCache *cache,
                                     size_t term_rows,
-                                    size_t term_cols) {
+                                    size_t term_cols,
+                                    int *rows_used_out,
+                                    size_t *image_index_out) {
 #if !defined(BYTEWHEEL_ENABLE_SIXEL)
     (void)runtime;
     (void)marker;
     (void)cache;
     (void)term_rows;
     (void)term_cols;
+    if (rows_used_out != NULL) {
+        *rows_used_out = 1;
+    }
+    if (image_index_out != NULL) {
+        *image_index_out = (size_t)-1;
+    }
     return 0;
 #else
     const char *p = marker;
     char tail_buf[EPUB_IMAGE_LABEL_MAX + 16];
+
+    if (rows_used_out != NULL) {
+        *rows_used_out = 1;
+    }
+    if (image_index_out != NULL) {
+        *image_index_out = (size_t)-1;
+    }
 
     if (runtime == NULL || marker == NULL || cache == NULL || cache->count == 0) {
         return 0;
@@ -1713,6 +1776,12 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
             const char *tail = marker_end + 1;
             int render_w;
             int render_h;
+            int rows_used = 1;
+            int printed_tail = 0;
+
+            if (image_index_out != NULL) {
+                *image_index_out = (size_t)(n - 1);
+            }
 
             if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) == 0 &&
                 data != NULL &&
@@ -1726,6 +1795,7 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
                     trim_right(tail_buf);
                     if (tail_buf[0] != '\0') {
                         printf("%s\n", tail_buf);
+                        printed_tail = 1;
                     }
                 }
 
@@ -1750,6 +1820,19 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
                                                     img,
                                                     &render_w,
                                                     &render_h);
+
+                    if (render_h > 0) {
+                        rows_used = (render_h + 15) / 16;
+                        if (rows_used < 1) {
+                            rows_used = 1;
+                        }
+                    }
+                    if (printed_tail) {
+                        rows_used += 1;
+                    }
+                    if (rows_used_out != NULL) {
+                        *rows_used_out = rows_used;
+                    }
 
                     if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
                     printf("[Sixel render failed]\n");
@@ -2500,7 +2583,6 @@ static int cli_readline_with_history(const char *prompt,
                         (void)getchar();
                         copy_safe(out, out_size, "z");
                         (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
-                        printf("\n");
                         return 0;
                     }
 
@@ -2534,7 +2616,6 @@ static int cli_readline_with_history(const char *prompt,
                         mouse_seq[pos] = '\0';
                         copy_safe(out, out_size, mouse_seq);
                         (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
-                        printf("\n");
                         return 0;
                     }
                 }
@@ -3040,6 +3121,7 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
     image_cache.count = 0;
     (void)cli_refresh_images(runtime, &image_cache);
     reset_cli_page_link_map();
+    reset_cli_page_image_map();
     memset(used_links, 0, sizeof(used_links));
     if (reader_runtime_collect_links(lib,
                                      runtime,
@@ -3088,11 +3170,24 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
         const char *line_text = layout.lines[i];
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
         if (line_text != NULL && strncmp(line_text, "[IMG:", 5) == 0) {
+            int image_rows = 1;
+            size_t image_idx = (size_t)-1;
             (void)cli_render_inline_images(runtime,
                                            line_text,
                                            &image_cache,
                                            max_lines + 8,
-                                           max_cols + 2);
+                                           max_cols + 2,
+                                           &image_rows,
+                                           &image_idx);
+            if (image_idx != (size_t)-1) {
+                record_cli_page_image_hit(printed_row,
+                                          printed_row + (image_rows > 1 ? image_rows - 1 : 0),
+                                          image_idx);
+            }
+            if (image_rows < 1) {
+                image_rows = 1;
+            }
+            printed_row += image_rows;
             continue;
         }
 #endif
@@ -3377,12 +3472,18 @@ static int reader_session(Library *lib, const char *book_id) {
 
         {
             int navigated_by_click = 0;
-            if (open_cli_link_from_mouse_sequence(line, lib, &runtime, &navigated_by_click)) {
-                if (navigated_by_click) {
-                    (void)cli_refresh_images(&runtime, &image_cache);
-                    (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
-                }
-                line[0] = '\0';
+            size_t term_rows_click = 0;
+            size_t term_cols_click = 0;
+            cli_page_dims(&term_rows_click, &term_cols_click);
+            if (open_cli_link_from_mouse_sequence(line,
+                                                  lib,
+                                                  &runtime,
+                                                  &image_cache,
+                                                  term_rows_click + 10,
+                                                  term_cols_click + 8,
+                                                  &navigated_by_click)) {
+                (void)cli_refresh_images(&runtime, &image_cache);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                 continue;
             }
         }

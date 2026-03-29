@@ -186,6 +186,10 @@ typedef struct {
     int win_h;
 } GuiState;
 
+static int starts_with_literal(const char *text, const char *prefix);
+static int heading_level_from_line(const char *line_text);
+static int is_horizontal_rule_line(const char *line_text);
+
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
     if (dst == NULL || dst_size == 0) {
         return;
@@ -1465,7 +1469,7 @@ static int draw_reader_visual_text(GuiState *st,
                                    int max_w,
                                    int base_line_h,
                                    const char *line_text,
-                                   int highlight_link,
+                                   size_t highlight_link_idx,
                                    int *extra_spacing_out) {
     SDL_Color color;
     int heading_level;
@@ -1530,17 +1534,45 @@ static int draw_reader_visual_text(GuiState *st,
         font = st->font_main;
     }
 
-    if (highlight_link) {
+    if (highlight_link_idx < st->link_count) {
         SDL_Color link_color = st->theme.accent;
         int underline_y;
-        int text_w = measure_text_width(font, text);
+        int text_w;
+        int hit_x = text_x;
+        const char *label;
+        const char *label_start;
+
+        label = st->link_entries[highlight_link_idx].label;
+        if (label == NULL || label[0] == '\0') {
+            label = st->link_entries[highlight_link_idx].href;
+        }
+
+        label_start = NULL;
+        if (label != NULL && label[0] != '\0') {
+            label_start = strstr(text, label);
+        }
+
+        if (label_start != NULL) {
+            char prefix[EPUB_LINK_LABEL_MAX];
+            size_t prefix_len = (size_t)(label_start - text);
+            if (prefix_len >= sizeof(prefix)) {
+                prefix_len = sizeof(prefix) - 1;
+            }
+            memcpy(prefix, text, prefix_len);
+            prefix[prefix_len] = '\0';
+            hit_x = text_x + measure_text_width(font, prefix);
+            text_w = measure_text_width(font, label);
+        } else {
+            text_w = measure_text_width(font, text);
+        }
+
         if (text_w < 12) {
             text_w = 12;
         }
         draw_text(st->renderer, font, link_color, text_x, y, text);
         underline_y = y + base_line_h - 2;
         SDL_SetRenderDrawColor(st->renderer, link_color.r, link_color.g, link_color.b, 220);
-        SDL_RenderDrawLine(st->renderer, text_x, underline_y, text_x + text_w, underline_y);
+        SDL_RenderDrawLine(st->renderer, hit_x, underline_y, hit_x + text_w, underline_y);
     } else {
         draw_text(st->renderer, font, color, text_x, y, text);
     }
@@ -1561,21 +1593,6 @@ static int draw_reader_visual_text(GuiState *st,
         *extra_spacing_out = needed_extra + pad;
     }
     return 1;
-}
-
-static int line_has_page_link(const GuiState *st, int layout_line_idx) {
-    size_t i;
-
-    if (st == NULL || layout_line_idx < 0) {
-        return 0;
-    }
-
-    for (i = 0; i < st->page_link_count; ++i) {
-        if ((int)st->page_link_line_indices[i] == layout_line_idx) {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 static void set_status(GuiState *st, const char *msg) {
@@ -2859,10 +2876,22 @@ static void render_reader(GuiState *st) {
     for (i = 0; i < (int)layout.line_count && y + line_h <= page.y + page.h - 12; ++i) {
         const char *line_text = layout.lines[(size_t)i];
         size_t image_index = 0;
+        size_t line_link_idx = st->link_count;
+        size_t li_global;
         char before_text[PATH_MAX_LEN];
         char after_text[PATH_MAX_LEN];
         int has_marker;
         int line_spacing_extra = 0;
+
+        for (li_global = 0; li_global < st->page_link_count; ++li_global) {
+            if ((int)st->page_link_line_indices[li_global] == i) {
+                size_t idx_candidate = st->page_link_indices[li_global];
+                if (idx_candidate < st->link_count) {
+                    line_link_idx = idx_candidate;
+                    break;
+                }
+            }
+        }
 
         has_marker = split_line_around_marker(line_text,
                                               before_text,
@@ -2878,7 +2907,6 @@ static void render_reader(GuiState *st) {
             int drew_before_inline = 0;
             int before_spacing_extra = 0;
             int after_spacing_extra = 0;
-            int line_has_link = line_has_page_link(st, i);
 
             if (before_text[0] != '\0') {
                 before_w = measure_text_width(st->font_main, before_text);
@@ -2889,7 +2917,7 @@ static void render_reader(GuiState *st) {
                                                   content_w,
                                                   line_h,
                                                   before_text,
-                                                  line_has_link,
+                                                  line_link_idx,
                                                   &before_spacing_extra);
                     line_x += before_w + 10;
                     drew_before_inline = 1;
@@ -2900,7 +2928,7 @@ static void render_reader(GuiState *st) {
                                                   content_w,
                                                   line_h,
                                                   before_text,
-                                                  line_has_link,
+                                                  line_link_idx,
                                                   &before_spacing_extra);
                     line_y += line_h;
                     if (before_spacing_extra > 0 && heading_level_from_line(before_text) > 0) {
@@ -3135,7 +3163,7 @@ static void render_reader(GuiState *st) {
                                                       (content_x + content_w) - after_x,
                                                       line_h,
                                                       after_text,
-                                                      line_has_link,
+                                                      line_link_idx,
                                                       &after_spacing_extra);
                         try_push_reader_link_hit(st,
                                                  after_text,
@@ -3156,7 +3184,7 @@ static void render_reader(GuiState *st) {
                                                           content_w,
                                                           line_h,
                                                           after_text,
-                                                          line_has_link,
+                                                          line_link_idx,
                                                           &after_spacing_extra);
                             try_push_reader_link_hit(st,
                                                      after_text,
@@ -3188,7 +3216,7 @@ static void render_reader(GuiState *st) {
                                                   (content_x + content_w) - line_x,
                                                   line_h,
                                                   after_text,
-                                                  line_has_link,
+                                                  line_link_idx,
                                                   &after_spacing_extra);
                     try_push_reader_link_hit(st,
                                              after_text,
@@ -3210,7 +3238,7 @@ static void render_reader(GuiState *st) {
                                                   content_w,
                                                   line_h,
                                                   after_text,
-                                                  line_has_link,
+                                                  line_link_idx,
                                                   &after_spacing_extra);
                     try_push_reader_link_hit(st,
                                              after_text,
@@ -3238,7 +3266,7 @@ static void render_reader(GuiState *st) {
                                       content_w,
                                       line_h,
                                       line_text,
-                                      line_has_page_link(st, i),
+                                      line_link_idx,
                                       &line_spacing_extra);
         try_push_reader_link_hit(st,
                                  line_text,
@@ -4858,9 +4886,9 @@ static void handle_link_picker_mouse(GuiState *st, const SDL_Event *e) {
         size_t selected_index = st->link_scope_chapter ? (size_t)idx : st->page_link_indices[(size_t)idx];
 
         if (reader_runtime_open_link(st->lib,
-                                  &st->runtime,
-                                  st->link_source_chapter,
-                                  st->link_entries[selected_index].href) != 0) {
+                                     &st->runtime,
+                                     st->link_source_chapter,
+                                     st->link_entries[selected_index].href) != 0) {
             set_status(st, "Failed to open link target");
             return;
         }
