@@ -56,6 +56,7 @@ static int find_image_marker_in_line(const char *line,
                                      const char **marker_start_out,
                                      const char **marker_end_out,
                                      size_t *index_out);
+static void print_reader_visual_line(const char *line_text);
 static const char *display_image_label(const EpubImage *img,
                                        char *buf,
                                        size_t buf_size);
@@ -265,8 +266,8 @@ static int decode_image_bytes_rgb24(const unsigned char *data,
         }
 
         scale = scale_x < scale_y ? scale_x : scale_y;
-        if (scale > 1.70f) {
-            scale = 1.70f;
+        if (scale > 2.20f) {
+            scale = 2.20f;
         }
         if (scale < 0.10f) {
             scale = 0.10f;
@@ -584,6 +585,136 @@ static int read_single_key(void) {
 #endif
 }
 
+static int cli_stdout_supports_ansi(void) {
+#if defined(_WIN32)
+    return 0;
+#else
+    return isatty(STDOUT_FILENO);
+#endif
+}
+
+static void cli_enable_mouse_reporting(void) {
+#if defined(_WIN32)
+    return;
+#else
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+        return;
+    }
+    printf("\x1b[?1000h\x1b[?1006h");
+    fflush(stdout);
+#endif
+}
+
+static void cli_disable_mouse_reporting(void) {
+#if defined(_WIN32)
+    return;
+#else
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+        return;
+    }
+    printf("\x1b[?1000l\x1b[?1006l");
+    fflush(stdout);
+#endif
+}
+
+static size_t cli_print_centered_wrapped_text(const char *text,
+                                              size_t term_cols,
+                                              size_t max_lines,
+                                              int emit) {
+    char local[EPUB_IMAGE_LABEL_MAX * 2 + 32];
+    const char *p;
+    size_t lines = 0;
+
+    if (text == NULL || text[0] == '\0' || term_cols == 0 || max_lines == 0) {
+        return 0;
+    }
+
+    copy_safe(local, sizeof(local), text);
+    trim_right(local);
+    {
+        char *trimmed = trim_left(local);
+        if (trimmed != local) {
+            memmove(local, trimmed, strlen(trimmed) + 1);
+        }
+    }
+    if (local[0] == '\0') {
+        return 0;
+    }
+
+    p = local;
+    while (*p != '\0' && lines < max_lines) {
+        const char *line_start = p;
+        const char *last_space = NULL;
+        size_t take = 0;
+        size_t i;
+        char line[EPUB_IMAGE_LABEL_MAX * 2 + 32];
+
+        while (*p != '\0') {
+            size_t cand_take = (size_t)(p - line_start + 1);
+            if (cand_take >= sizeof(line)) {
+                break;
+            }
+            if (*p == ' ') {
+                last_space = p;
+            }
+            if (cand_take > term_cols) {
+                break;
+            }
+            take = cand_take;
+            p++;
+        }
+
+        if (take == 0) {
+            take = term_cols < sizeof(line) - 1 ? term_cols : sizeof(line) - 1;
+            if (take == 0) {
+                break;
+            }
+        } else if (*p != '\0' && last_space != NULL && last_space >= line_start) {
+            take = (size_t)(last_space - line_start);
+            p = last_space + 1;
+            while (*p == ' ') {
+                p++;
+            }
+        }
+
+        if (take >= sizeof(line)) {
+            take = sizeof(line) - 1;
+        }
+        for (i = 0; i < take; ++i) {
+            line[i] = line_start[i];
+        }
+        line[take] = '\0';
+        trim_right(line);
+
+        if (line[0] == '\0') {
+            continue;
+        }
+
+        if (lines + 1 == max_lines && *p != '\0') {
+            size_t len = strlen(line);
+            while (len + 3 > term_cols && len > 0) {
+                line[len - 1] = '\0';
+                len--;
+            }
+            if (len + 3 < sizeof(line)) {
+                strcat(line, "...");
+            }
+        }
+
+        if (emit) {
+            size_t len = strlen(line);
+            size_t pad = term_cols > len ? (term_cols - len) / 2 : 0;
+            printf("%*s%s\n", (int)pad, "", line);
+        }
+        lines++;
+        while (*p == ' ') {
+            p++;
+        }
+    }
+
+    return lines;
+}
+
 static int cli_wait_to_close_image(void) {
     int ch;
 
@@ -780,6 +911,40 @@ static int match_link_for_line(const EpubLink *links,
     *link_idx_out = best_idx;
     *score_out = best_score;
     return 0;
+}
+
+static int line_matches_link(const char *line_text,
+                             const EpubLink *links,
+                             size_t link_count,
+                             int *used,
+                             size_t *link_idx_out) {
+    int score = 0;
+
+    if (line_text == NULL || links == NULL || used == NULL || link_idx_out == NULL) {
+        return 0;
+    }
+
+    if (match_link_for_line(links,
+                            link_count,
+                            line_text,
+                            line_text + strlen(line_text),
+                            used,
+                            link_idx_out,
+                            &score) == 0 &&
+        score >= 16) {
+        return 1;
+    }
+    return 0;
+}
+
+static void print_reader_visual_line_with_link(const char *line_text, int is_link_line) {
+    if (is_link_line) {
+        printf("\x1b[38;5;39m\x1b[4m");
+    }
+    print_reader_visual_line(line_text);
+    if (is_link_line) {
+        printf("\x1b[0m");
+    }
 }
 
 static int collect_link_indices_on_current_page(const ReaderRuntime *runtime,
@@ -1104,6 +1269,9 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     int render_h;
     int base_w;
     int base_h;
+    size_t caption_lines = 0;
+    char caption_buf[EPUB_IMAGE_LABEL_MAX * 2 + 32];
+    int title_rows = 2;
 
     if (runtime == NULL || img == NULL) {
         return -1;
@@ -1115,8 +1283,21 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         return -1;
     }
 
-    base_w = (int)(term_cols * 8);
-    base_h = (int)(term_rows * 16);
+    caption_buf[0] = '\0';
+    if (img->alt[0] != '\0') {
+        copy_safe(caption_buf, sizeof(caption_buf), img->alt);
+    } else if (img->label[0] != '\0') {
+        copy_safe(caption_buf, sizeof(caption_buf), img->label);
+    } else {
+        copy_safe(caption_buf, sizeof(caption_buf), img->path);
+    }
+    caption_lines = cli_print_centered_wrapped_text(caption_buf, term_cols, 3, 0);
+    if (caption_lines > 0) {
+        title_rows += (int)caption_lines;
+    }
+
+    base_w = (int)(term_cols * 8 * 1.45f);
+    base_h = (int)((term_rows > (size_t)(title_rows + 2) ? term_rows - (size_t)(title_rows + 2) : term_rows) * 16 * 1.30f);
     render_w = base_w;
     render_h = base_h;
 
@@ -1137,17 +1318,39 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     }
 
     printf("\x1b[2J\x1b[H");
-    printf("Image: %s\n", img->label[0] != '\0' ? img->label : img->path);
-    if (img->alt[0] != '\0' && strcmp(img->alt, img->label) != 0) {
-        printf("Alt: %s\n", img->alt);
+    if (cli_stdout_supports_ansi()) {
+        printf("\x1b[?25l");
+        printf("\x1b[%zu;1H", (size_t)1);
+    }
+
+    if (img->alt[0] != '\0') {
+        (void)cli_print_centered_wrapped_text(img->alt, term_cols, 3, 1);
+    } else {
+        (void)cli_print_centered_wrapped_text(img->label[0] != '\0' ? img->label : img->path, term_cols, 2, 1);
     }
     printf("\n");
+
+    if (cli_stdout_supports_ansi()) {
+        size_t free_lines = term_rows > (size_t)(title_rows + 1) ? term_rows - (size_t)(title_rows + 1) : 0;
+        size_t approx_img_rows = render_h > 0 ? (size_t)((render_h + 15) / 16) : 0;
+        size_t top_pad = 0;
+        if (free_lines > approx_img_rows) {
+            top_pad = (free_lines - approx_img_rows) / 2;
+        }
+        if (top_pad > 0) {
+            printf("\x1b[%zuB", top_pad);
+        }
+        printf("\x1b[%zuG", term_cols / 6 > 1 ? term_cols / 6 : 1);
+    }
 
     if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
         printf("[Image render failed]\n");
     }
 
     epub_free_bytes(data);
+    if (cli_stdout_supports_ansi()) {
+        printf("\x1b[0m\x1b[?25h\n");
+    }
     (void)cli_wait_to_close_image();
     printf("\x1b[2J\x1b[H");
     return 0;
@@ -1465,12 +1668,20 @@ static void print_reader_visual_line(const char *line_text) {
     int heading_level;
 
     if (line_text == NULL) {
-        printf("\n");
+        if (cli_stdout_supports_ansi()) {
+            printf("\x1b[0m\n");
+        } else {
+            printf("\n");
+        }
         return;
     }
 
     if (is_horizontal_rule_line(line_text)) {
-        printf("----------------------------------------\n");
+        if (cli_stdout_supports_ansi()) {
+            printf("\x1b[0m----------------------------------------\n");
+        } else {
+            printf("----------------------------------------\n");
+        }
         return;
     }
 
@@ -1480,7 +1691,11 @@ static void print_reader_visual_line(const char *line_text) {
         while (*text == ' ') {
             text++;
         }
-        printf("%s\n", text);
+        if (cli_stdout_supports_ansi()) {
+            printf("%s\x1b[0m\n", text);
+        } else {
+            printf("%s\n", text);
+        }
         if (heading_level <= 2) {
             printf("\n");
         }
@@ -1488,16 +1703,28 @@ static void print_reader_visual_line(const char *line_text) {
     }
 
     if (starts_with_literal(line_text, "> ")) {
-        printf("  %s\n", line_text + 2);
+        if (cli_stdout_supports_ansi()) {
+            printf("  %s\x1b[0m\n", line_text + 2);
+        } else {
+            printf("  %s\n", line_text + 2);
+        }
         return;
     }
 
     if (starts_with_literal(line_text, "* ")) {
-        printf("  %s\n", line_text + 2);
+        if (cli_stdout_supports_ansi()) {
+            printf("  %s\x1b[0m\n", line_text + 2);
+        } else {
+            printf("  %s\n", line_text + 2);
+        }
         return;
     }
 
-    printf("%s\n", line_text);
+    if (cli_stdout_supports_ansi()) {
+        printf("%s\x1b[0m\n", line_text);
+    } else {
+        printf("%s\n", line_text);
+    }
 }
 
 typedef struct {
@@ -2540,7 +2767,11 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
     size_t page_count;
     PageLayout layout;
     size_t i;
+    size_t matched_link_idx = 0;
     CliImageCache image_cache;
+    EpubLink links[CLI_LINK_PICKER_LIMIT];
+    size_t link_count = 0;
+    int used_links[CLI_LINK_PICKER_LIMIT];
 
     if (runtime == NULL || text == NULL) {
         return -1;
@@ -2548,6 +2779,12 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
 
     image_cache.count = 0;
     (void)cli_refresh_images(runtime, &image_cache);
+    memset(used_links, 0, sizeof(used_links));
+    (void)reader_runtime_collect_links(lib,
+                                       runtime,
+                                       links,
+                                       sizeof(links) / sizeof(links[0]),
+                                       &link_count);
 
     cli_page_dims(&max_lines, &max_cols);
 
@@ -2592,7 +2829,16 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
             continue;
         }
 #endif
-        print_reader_visual_line(line_text);
+        if (line_matches_link(line_text,
+                              links,
+                              link_count,
+                              used_links,
+                              &matched_link_idx)) {
+            print_reader_visual_line_with_link(line_text, 1);
+            used_links[matched_link_idx] = 1;
+        } else {
+            print_reader_visual_line(line_text);
+        }
     }
 
     printf("----------------------------------------\n");
@@ -2832,14 +3078,18 @@ static int reader_session(Library *lib, const char *book_id) {
         char *cmd;
         char *args;
 
+        cli_enable_mouse_reporting();
+
         if (cli_readline_with_history("reader> ",
                                       line,
                                       sizeof(line),
                                       &history,
                                       cli_complete_reader_input,
                                       NULL) != 0) {
+            cli_disable_mouse_reporting();
             break;
         }
+        cli_disable_mouse_reporting();
 
         trim_right(line);
         cmd = trim_left(line);
@@ -2918,8 +3168,9 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "mouse", "ms", NULL, NULL)) {
-            printf("Mouse support is unavailable in this plain CLI mode.\n");
-            printf("Use keyboard shortcuts: 'z' scrollback, 'img' image viewer, number for links.\n");
+            printf("Mouse support in plain CLI depends on your terminal and is limited.\n");
+            printf("Enabled: reporting clicks as scrollback shortcut ('z') in prompt mode.\n");
+            printf("Best support is still keyboard: 'z' scrollback, 'img' image viewer, number for links.\n");
             continue;
         }
 

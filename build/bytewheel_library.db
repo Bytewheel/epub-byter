@@ -1,5 +1,5 @@
 BYTEWHEEL_DB_V1
-BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/40!/4/2/8/8[c12-para-0010]:204)
+BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/16!/4/2/12/8[c03-list-0010]/6[c03-li-0048]:0)
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|[IMG:1]|/OPS/cover.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|Password hacking is one of the easiest and most common ways that attackers obtain unauthorized network, computer, or application access. You often hear about it in the headlines and study aft|/OPS/b02.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|It’s human nature to want convenience, especially for remembering five, ten, or dozens of passwords for work and daily life. This desire for convenience makes passwords among the easiest ba|/OPS/navigation.xhtml
@@ -25,3 +25,9 @@ AUTO_LINK|b9b2abcffb9f694b|OPS/c05.xhtml|In this chapter, I outline some free, e
 AUTO_LINK|b9b2abcffb9f694b|OPS/c05.xhtml|Shodan (www.shodan.io) is another popular tool for searching for information and systems that are exposed to the internet and may be revealing sensitive business assets. Shodan will help unco|/OPS/navigation.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c05.xhtml|An additional tool that I really like to use for discovering internal emails for businesses is called Hunter (hunter.io). This is a great way to find contact information to use in phishing or|/OPS/eula.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/b01.xhtml|Google Hacking for Penetration Testers (Long), 299|/OPS/navigation.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|Even with the challenges society has with expediency (wanting things now, no matter what the cost) and lack of critical thinking (or, just not thinking), social engineering is one of the toug|/OPS/dum-social-media-ad.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|Sometimes, social engineers act like confident, knowledgeable managers or executives. Rightly so, especially as they have already gathered all the information they need to know about your bus|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|You can outsource social engineering testing to an outside firm or even have a trusted colleague perform the tests for you. I cover the topic of outsourcing security and testing in Chapter 19|/OPS/c01.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|Social engineering attacks are difficult to protect against for various reasons. For one thing, they aren’t well documented. For another, social engineers are limited only by their imaginat|/OPS/navigation.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|They have a sense of urgency; for instance, they encourage the user to take action by the end of the business day|/OPS/eula.xhtml
