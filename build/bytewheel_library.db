@@ -1,5 +1,5 @@
 BYTEWHEEL_DB_V1
-BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/16!/4/2/12/8[c03-list-0010]/6[c03-li-0048]:0)
+BOOK|b9b2abcffb9f694b|/home/burningserenity/Documents/ebooks/Hacking_for_Dummies.epub|Hacking For Dummies|Kevin Beaver|epubcfi(/6/14!/4/2/12/12[c02-para-0030]:496)
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|[IMG:1]|/OPS/cover.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|Password hacking is one of the easiest and most common ways that attackers obtain unauthorized network, computer, or application access. You often hear about it in the headlines and study aft|/OPS/b02.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c08.xhtml|It’s human nature to want convenience, especially for remembering five, ten, or dozens of passwords for work and daily life. This desire for convenience makes passwords among the easiest ba|/OPS/navigation.xhtml
@@ -31,3 +31,15 @@ AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|Sometimes, social engineers act like co
 AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|You can outsource social engineering testing to an outside firm or even have a trusted colleague perform the tests for you. I cover the topic of outsourcing security and testing in Chapter 19|/OPS/c01.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|Social engineering attacks are difficult to protect against for various reasons. For one thing, they aren’t well documented. For another, social engineers are limited only by their imaginat|/OPS/navigation.xhtml
 AUTO_LINK|b9b2abcffb9f694b|OPS/c06.xhtml|They have a sense of urgency; for instance, they encourage the user to take action by the end of the business day|/OPS/eula.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/f01.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/f01.xhtml|Hacking For Dummies®, 8th Edition|/OPS/navigation.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/f01.xhtml|LIMIT OF LIABILITY/DISCLAIMER OF WARRANTY: THE PUBLISHER AND THE AUTHOR MAKE NO REPRESENTATIONS OR WARRANTIES WITH RESPECT TO THE ACCURACY OR COMPLETENESS OF THE CONTENTS OF THIS WORK AND SPE|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c04.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c04.xhtml|Gleaning information about your organization from the internet|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c04.xhtml|Think logically — like a programmer or a home inspector — to dissect and interact with all the system components to see how they work. You gather information, often in many small pieces,|/OPS/dum-social-media-ad.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Chapter 1|/OPS/c10.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Introduction to Vulnerability and Penetration Testing|/OPS/c00.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|[IMG:1]|/OPS/cover.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Examining how the security testing process came about|/OPS/b02.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|A malicious user — meaning a rogue employee, contractor, intern, or other user who abuses their trusted privileges — is a common term in security circles and in headlines about informatio|/OPS/eula.xhtml
+AUTO_LINK|b9b2abcffb9f694b|OPS/c01.xhtml|Treat the information you gather with respect. All information you obtain during your testing — from web application flaws to clear text email passwords to personally identifiable informati|/OPS/dum-social-media-ad.xhtml

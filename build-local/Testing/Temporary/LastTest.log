@@ -1,19 +1,19 @@
-Start testing: Mar 29 16:01 EDT
+Start testing: Mar 29 16:25 EDT
 ----------------------------------------------------------
 1/1 Testing: smoke.core
 1/1 Test: smoke.core
 Command: "/home/burningserenity/Documents/ByteWheel/epub-byter/build-local/bytewheel_smoke_test"
 Directory: /home/burningserenity/Documents/ByteWheel/epub-byter/build-local
-"smoke.core" start time: Mar 29 16:01 EDT
+"smoke.core" start time: Mar 29 16:25 EDT
 Output:
 ----------------------------------------------------------
 Smoke test passed.
 <end of output>
-Test time =   0.02 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"smoke.core" end time: Mar 29 16:01 EDT
+"smoke.core" end time: Mar 29 16:25 EDT
 "smoke.core" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Mar 29 16:01 EDT
+End testing: Mar 29 16:25 EDT

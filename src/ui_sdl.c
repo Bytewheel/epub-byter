@@ -2979,6 +2979,10 @@ static void render_reader(GuiState *st) {
                     }
                 }
 
+                if (scaled_h > 0 && img_box.h > scaled_h + (kind == IMAGE_LAYOUT_KIND_FIGURE ? 4 : 12)) {
+                    img_box.h = scaled_h + (kind == IMAGE_LAYOUT_KIND_FIGURE ? 4 : 12);
+                }
+
                 if (line_y + image_box_h > page.y + page.h - 12) {
                     epub_free_bytes(bytes);
                     break;
@@ -4544,6 +4548,14 @@ static void handle_link_picker_key(GuiState *st, SDL_Keycode key, int *running) 
             return;
         }
 
+        if (st->link_entries[selected_index].href[0] != '\0' &&
+            (strstr(st->link_entries[selected_index].href, "://") != NULL ||
+             starts_with_literal(st->link_entries[selected_index].href, "mailto:") ||
+             starts_with_literal(st->link_entries[selected_index].href, "tel:"))) {
+            set_status(st, "Opened external link in browser");
+            return;
+        }
+
         st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
         reader_clear_cache(st);
         st->image_count = 0;
@@ -4708,10 +4720,18 @@ static void handle_link_picker_mouse(GuiState *st, const SDL_Event *e) {
         size_t selected_index = st->link_scope_chapter ? (size_t)idx : st->page_link_indices[(size_t)idx];
 
         if (reader_runtime_open_link(st->lib,
-                                 &st->runtime,
-                                 st->link_source_chapter,
-                                 st->link_entries[selected_index].href) != 0) {
+                                  &st->runtime,
+                                  st->link_source_chapter,
+                                  st->link_entries[selected_index].href) != 0) {
             set_status(st, "Failed to open link target");
+            return;
+        }
+
+        if (st->link_entries[selected_index].href[0] != '\0' &&
+            (strstr(st->link_entries[selected_index].href, "://") != NULL ||
+             starts_with_literal(st->link_entries[selected_index].href, "mailto:") ||
+             starts_with_literal(st->link_entries[selected_index].href, "tel:"))) {
+            set_status(st, "Opened external link in browser");
             return;
         }
     }

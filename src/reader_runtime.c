@@ -2,6 +2,7 @@
 
 #include "pagination.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -23,6 +24,80 @@ static void copy_safe(char *dst, size_t dst_size, const char *src) {
     }
     strncpy(dst, src, dst_size - 1);
     dst[dst_size - 1] = '\0';
+}
+
+static int starts_with_ci(const char *s, const char *prefix) {
+    size_t i;
+
+    if (s == NULL || prefix == NULL) {
+        return 0;
+    }
+
+    for (i = 0; prefix[i] != '\0'; ++i) {
+        if (s[i] == '\0') {
+            return 0;
+        }
+        if (tolower((unsigned char)s[i]) != tolower((unsigned char)prefix[i])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static int is_external_href(const char *href) {
+    if (href == NULL || href[0] == '\0') {
+        return 0;
+    }
+
+    if (strstr(href, "://") != NULL) {
+        return 1;
+    }
+
+    if (starts_with_ci(href, "mailto:") || starts_with_ci(href, "tel:") || starts_with_ci(href, "data:") ||
+        starts_with_ci(href, "javascript:")) {
+        return 1;
+    }
+
+    return 0;
+}
+
+int reader_runtime_open_external_link(const char *href) {
+    char quoted[PATH_MAX_LEN * 2 + 8];
+    char launch[PATH_MAX_LEN * 2 + 128];
+    size_t i;
+    size_t j = 0;
+
+    if (!is_external_href(href)) {
+        return -1;
+    }
+
+    quoted[j++] = '\'';
+    for (i = 0; href[i] != '\0' && j + 8 < sizeof(quoted); ++i) {
+        if (href[i] == '\'') {
+            quoted[j++] = '\'';
+            quoted[j++] = '\\';
+            quoted[j++] = '\'';
+            quoted[j++] = '\'';
+        } else {
+            quoted[j++] = href[i];
+        }
+    }
+    quoted[j++] = '\'';
+    quoted[j] = '\0';
+
+#if defined(_WIN32)
+    snprintf(launch,
+             sizeof(launch),
+             "powershell -NoProfile -Command \"Start-Process -FilePath %s\"",
+             quoted);
+#elif defined(__APPLE__)
+    snprintf(launch, sizeof(launch), "open %s >/dev/null 2>&1", quoted);
+#else
+    snprintf(launch, sizeof(launch), "xdg-open %s >/dev/null 2>&1", quoted);
+#endif
+
+    return system(launch) == 0 ? 0 : -1;
 }
 
 static size_t page_count_for_len(size_t len, size_t page_chars) {
@@ -749,6 +824,10 @@ int reader_runtime_open_link(Library *lib,
 
     if (runtime == NULL || source_chapter_path == NULL || href == NULL) {
         return -1;
+    }
+
+    if (is_external_href(href)) {
+        return reader_runtime_open_external_link(href);
     }
 
     if (epub_resolve_href_target(&runtime->epub,

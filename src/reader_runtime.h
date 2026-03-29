@@ -52,6 +52,8 @@ int reader_runtime_open_link(Library *lib,
                              const char *source_chapter_path,
                              const char *href);
 
+int reader_runtime_open_external_link(const char *href);
+
 int reader_runtime_open_special(Library *lib,
                                 ReaderRuntime *runtime,
                                 const char *kind);
