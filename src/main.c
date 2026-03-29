@@ -1098,6 +1098,8 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
     size_t data_size = 0;
     int render_w;
     int render_h;
+    int base_w;
+    int base_h;
 
     if (runtime == NULL || img == NULL) {
         return -1;
@@ -1109,8 +1111,10 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
         return -1;
     }
 
-    render_w = (int)((term_cols > 2 ? term_cols - 1 : term_cols) * 8);
-    render_h = (int)((term_rows > 3 ? term_rows - 1 : term_rows) * 16);
+    base_w = (int)((term_cols > 2 ? term_cols - 1 : term_cols) * 8);
+    base_h = (int)((term_rows > 3 ? term_rows - 1 : term_rows) * 16);
+    render_w = base_w;
+    render_h = base_h;
 
     (void)estimate_cli_image_layout(data,
                                     data_size,
@@ -1120,6 +1124,13 @@ static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
                                     img,
                                     &render_w,
                                     &render_h);
+
+    if (render_w < base_w) {
+        render_w = base_w;
+    }
+    if (render_h < base_h) {
+        render_h = base_h;
+    }
 
     printf("\x1b[2J\x1b[H");
     printf("Image: %s\n\n", img->label[0] != '\0' ? img->label : img->path);
@@ -2300,6 +2311,7 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
 
             (void)cli_show_image_fullscreen(runtime, page_images[n - 1], term_rows, term_cols);
             printf("Returned to current page.\n");
+            return 0;
         }
     }
 }
@@ -2702,7 +2714,7 @@ static void print_reader_help(void) {
     printf("  toc|t               Jump to table of contents\n");
     printf("  index|ix            Jump to index chapter\n");
     printf("  links|ln            Open link picker (c toggles page/chapter scope)\n");
-    printf("  images|img          List page images; pick one for fullscreen\n");
+    printf("  images|img          List page images; pick one for fullscreen, then return to page\n");
     printf("  scroll|sc           Browse captured page scrollback\n");
     printf("  mouse|ms            Mouse support is unavailable in plain CLI\n");
     printf("  keybinds            Show shared CLI/GUI keybind map\n");
@@ -2726,6 +2738,7 @@ static void print_shared_keybinds_help(void) {
     printf("  i / index           Open index\n");
     printf("  b / mark            Bookmark commands\n");
     printf("  j / jump            Jump bookmark\n");
+    printf("CLI note: mouse clicking is not available in plain terminal mode.\n");
 }
 
 static int reader_session(Library *lib, const char *book_id) {
@@ -3135,6 +3148,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                                 term_cols,
                                                 max_lines,
                                                 max_cols);
+                (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
             }
             continue;
         }
