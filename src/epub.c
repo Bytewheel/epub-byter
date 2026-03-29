@@ -490,6 +490,24 @@ static int cfi_map_ensure_newline(CfiMapBuilder *b, size_t element_id) {
     return cfi_map_append_char(b, '\n', element_id);
 }
 
+static int cfi_map_ensure_blank_line(CfiMapBuilder *b, size_t element_id) {
+    if (b == NULL) {
+        return -1;
+    }
+
+    if (cfi_map_ensure_newline(b, element_id) != 0) {
+        return -1;
+    }
+
+    if (b->raw_text.len < 2 || b->raw_text.data[b->raw_text.len - 2] != '\n') {
+        if (cfi_map_append_char(b, '\n', element_id) != 0) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
 static int read_zip_entry(zip_t *archive, const char *entry_path, char **data_out, size_t *size_out) {
     zip_stat_t st;
     zip_file_t *zf;
@@ -1082,6 +1100,45 @@ static int is_block_tag(const char *name) {
     return 0;
 }
 
+static int is_paragraph_tag(const char *name) {
+    if (name == NULL) {
+        return 0;
+    }
+
+    return CASECMP(name, "p") == 0;
+}
+
+static int is_section_block_tag(const char *name) {
+    if (name == NULL) {
+        return 0;
+    }
+
+    if (CASECMP(name, "div") == 0 || CASECMP(name, "section") == 0 || CASECMP(name, "article") == 0 ||
+        CASECMP(name, "aside") == 0 || CASECMP(name, "header") == 0 || CASECMP(name, "footer") == 0 ||
+        CASECMP(name, "main") == 0 || CASECMP(name, "figure") == 0 || CASECMP(name, "table") == 0 ||
+        CASECMP(name, "thead") == 0 || CASECMP(name, "tbody") == 0 || CASECMP(name, "tfoot") == 0) {
+        return 1;
+    }
+
+    return 0;
+}
+
+static int is_table_cell_tag(const char *name) {
+    if (name == NULL) {
+        return 0;
+    }
+
+    return CASECMP(name, "td") == 0 || CASECMP(name, "th") == 0;
+}
+
+static int is_pre_like_tag(const char *name) {
+    if (name == NULL) {
+        return 0;
+    }
+
+    return CASECMP(name, "pre") == 0;
+}
+
 static int heading_level_for_tag(const char *name) {
     if (name == NULL) {
         return 0;
@@ -1188,6 +1245,78 @@ static int append_visual_prefix_for_tag(CfiMapBuilder *b, const char *name, size
 
     if (is_caption_tag(name)) {
         return append_literal_mapped(b, element_id, "Caption: ");
+    }
+
+    return 0;
+}
+
+static int append_visual_suffix_for_tag(CfiMapBuilder *b, const char *name, size_t element_id) {
+    if (b == NULL || name == NULL) {
+        return -1;
+    }
+
+    if (is_table_cell_tag(name)) {
+        return append_literal_mapped(b, element_id, " | ");
+    }
+
+    return 0;
+}
+
+static int ensure_block_spacing_before(CfiMapBuilder *b,
+                                       const char *name,
+                                       size_t element_id,
+                                       int preserve_whitespace) {
+    if (b == NULL || name == NULL) {
+        return -1;
+    }
+
+    if (!is_block_tag(name)) {
+        return 0;
+    }
+
+    if (cfi_map_ensure_newline(b, element_id) != 0) {
+        return -1;
+    }
+
+    if (preserve_whitespace) {
+        return 0;
+    }
+
+    if (is_paragraph_tag(name) || is_section_block_tag(name) || heading_level_for_tag(name) > 0 ||
+        is_quote_tag(name) || is_caption_tag(name)) {
+        if (cfi_map_ensure_blank_line(b, element_id) != 0) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+static int ensure_block_spacing_after(CfiMapBuilder *b,
+                                      const char *name,
+                                      size_t element_id,
+                                      int preserve_whitespace) {
+    if (b == NULL || name == NULL) {
+        return -1;
+    }
+
+    if (!is_block_tag(name)) {
+        return 0;
+    }
+
+    if (cfi_map_ensure_newline(b, element_id) != 0) {
+        return -1;
+    }
+
+    if (preserve_whitespace) {
+        return 0;
+    }
+
+    if (is_paragraph_tag(name) || is_section_block_tag(name) || heading_level_for_tag(name) > 0 ||
+        is_quote_tag(name) || is_caption_tag(name)) {
+        if (cfi_map_ensure_blank_line(b, element_id) != 0) {
+            return -1;
+        }
     }
 
     return 0;
@@ -1585,11 +1714,12 @@ static int collect_text_from_node_mapped(xmlNode *node,
                 continue;
             }
 
-            if (is_block_tag(name)) {
-                if (cfi_map_ensure_newline(b, (size_t)element_id) != 0) {
-                    cfi_map_pop_anchor(b);
-                    return -1;
-                }
+            if (ensure_block_spacing_before(b,
+                                            name,
+                                            (size_t)element_id,
+                                            is_pre_like_tag(name) || preserve_whitespace) != 0) {
+                cfi_map_pop_anchor(b);
+                return -1;
             }
 
             if (append_visual_prefix_for_tag(b, name, (size_t)element_id) != 0) {
@@ -1606,11 +1736,17 @@ static int collect_text_from_node_mapped(xmlNode *node,
                 return -1;
             }
 
-            if (is_block_tag(name)) {
-                if (cfi_map_ensure_newline(b, (size_t)element_id) != 0) {
-                    cfi_map_pop_anchor(b);
-                    return -1;
-                }
+            if (append_visual_suffix_for_tag(b, name, (size_t)element_id) != 0) {
+                cfi_map_pop_anchor(b);
+                return -1;
+            }
+
+            if (ensure_block_spacing_after(b,
+                                           name,
+                                           (size_t)element_id,
+                                           is_pre_like_tag(name) || preserve_whitespace) != 0) {
+                cfi_map_pop_anchor(b);
+                return -1;
             }
 
             cfi_map_pop_anchor(b);

@@ -437,13 +437,104 @@ static int sixel_draw_image_bytes(const unsigned char *data,
     return 0;
 }
 
-static int sixel_draw_temp_image(const ReaderRuntime *runtime,
-                                 const EpubImage *img,
-                                 int width_px,
-                                 int height_px) {
+static int probe_image_size(const unsigned char *data,
+                            size_t data_size,
+                            int *width_out,
+                            int *height_out) {
+    SDL_RWops *rw;
+    SDL_Surface *decoded;
+
+    if (width_out == NULL || height_out == NULL || data == NULL || data_size == 0) {
+        return -1;
+    }
+
+    *width_out = 0;
+    *height_out = 0;
+
+    if (init_sixel_image_backend() != 0) {
+        return -1;
+    }
+
+    rw = SDL_RWFromConstMem(data, (int)data_size);
+    if (rw == NULL) {
+        return -1;
+    }
+
+    decoded = IMG_Load_RW(rw, 1);
+    if (decoded == NULL || decoded->w <= 0 || decoded->h <= 0) {
+        if (decoded != NULL) {
+            SDL_FreeSurface(decoded);
+        }
+        return -1;
+    }
+
+    *width_out = decoded->w;
+    *height_out = decoded->h;
+    SDL_FreeSurface(decoded);
+    return 0;
+}
+
+static int estimate_ncurses_image_cell_rows(const unsigned char *data,
+                                            size_t data_size,
+                                            int cols,
+                                            int rows,
+                                            int base_rows) {
+    int image_w = 0;
+    int image_h = 0;
+    int min_rows;
+    int max_rows;
+    int target_rows;
+
+    if (rows <= 6) {
+        return base_rows;
+    }
+
+    min_rows = 4;
+    max_rows = rows - 6;
+    if (max_rows < min_rows) {
+        max_rows = min_rows;
+    }
+
+    target_rows = base_rows;
+    if (target_rows < min_rows) {
+        target_rows = min_rows;
+    }
+    if (target_rows > max_rows) {
+        target_rows = max_rows;
+    }
+
+    if (probe_image_size(data, data_size, &image_w, &image_h) == 0 && image_w > 0 && image_h > 0) {
+        int width_px = (cols > 20 ? cols - 2 : cols) * 8;
+        float rows_est = ((float)image_h * (float)width_px) / ((float)image_w * 16.0f);
+        target_rows = (int)(rows_est + 0.5f);
+
+        if (image_w <= 220 && image_h <= 220 && target_rows > min_rows + 1) {
+            target_rows = min_rows + 1;
+        }
+
+        if (target_rows < min_rows) {
+            target_rows = min_rows;
+        }
+        if (target_rows > max_rows) {
+            target_rows = max_rows;
+        }
+    }
+
+    return target_rows;
+}
+
+static int sixel_draw_temp_image_auto(const ReaderRuntime *runtime,
+                                      const EpubImage *img,
+                                      int cols,
+                                      int rows,
+                                      int base_rows,
+                                      int *used_rows_out) {
     unsigned char *data = NULL;
     size_t data_size = 0;
-    int rc = -1;
+    int width_px;
+    int cell_rows;
+    int height_px;
+    int rc;
 
     if (runtime == NULL || runtime->book == NULL || img == NULL) {
         return -1;
@@ -455,17 +546,26 @@ static int sixel_draw_temp_image(const ReaderRuntime *runtime,
         return -1;
     }
 
+    width_px = (cols > 20 ? cols - 2 : cols) * 8;
+    cell_rows = estimate_ncurses_image_cell_rows(data, data_size, cols, rows, base_rows);
+    height_px = cell_rows * 16;
+
     rc = sixel_draw_image_bytes(data, data_size, width_px, height_px);
+    if (used_rows_out != NULL) {
+        *used_rows_out = cell_rows;
+    }
     epub_free_bytes(data);
     return rc;
 }
 
-static int sixel_draw_at_cursor(const ReaderRuntime *runtime,
-                                const EpubImage *img,
-                                int row,
-                                int col,
-                                int width_px,
-                                int height_px) {
+static int sixel_draw_at_cursor_auto(const ReaderRuntime *runtime,
+                                     const EpubImage *img,
+                                     int row,
+                                     int col,
+                                     int cols,
+                                     int rows,
+                                     int base_rows,
+                                     int *used_rows_out) {
     int rc;
 
     if (runtime == NULL || img == NULL || row < 0 || col < 0) {
@@ -474,7 +574,7 @@ static int sixel_draw_at_cursor(const ReaderRuntime *runtime,
 
     printf("\x1b" "7\x1b[%d;%dH", row + 1, col + 1);
     fflush(stdout);
-    rc = sixel_draw_temp_image(runtime, img, width_px, height_px);
+    rc = sixel_draw_temp_image_auto(runtime, img, cols, rows, base_rows, used_rows_out);
     printf("\x1b" "8");
     fflush(stdout);
     return rc;
@@ -692,7 +792,7 @@ static void draw_reader_text_line(int y, int cols, const char *line_text) {
         while (*text == ' ') {
             text++;
         }
-        x = heading_level > 1 ? heading_level - 1 : 0;
+        x = heading_level > 1 ? heading_level : 1;
     } else if (starts_with_literal(line_text, "> ")) {
         attrs |= A_DIM;
         text = line_text + 2;
@@ -715,6 +815,21 @@ static void draw_reader_text_line(int y, int cols, const char *line_text) {
     if (attrs != 0) {
         attroff(attrs);
     }
+}
+
+static int extra_spacing_for_line(const char *line_text) {
+    int heading_level;
+
+    if (line_text == NULL || line_text[0] == '\0') {
+        return 0;
+    }
+
+    heading_level = heading_level_from_line(line_text);
+    if (heading_level > 0 && heading_level <= 2) {
+        return 1;
+    }
+
+    return 0;
 }
 
 static void set_status(NcursesState *st, const char *msg) {
@@ -1097,23 +1212,15 @@ static void reader_view_dims(int rows,
 }
 
 static int inline_image_cell_rows(int rows) {
-    int body_rows;
-    int image_rows;
-
-    if (rows < 8) {
-        return 5;
+    if (rows < 10) {
+        return 4;
     }
 
-    body_rows = rows - 5;
-    image_rows = (body_rows * 3) / 4;
-    if (image_rows < 5) {
-        image_rows = 5;
-    }
-    if (image_rows > 18) {
-        image_rows = 18;
+    if (rows < 20) {
+        return 6;
     }
 
-    return image_rows;
+    return 8;
 }
 
 static int render_reader_page(NcursesState *st) {
@@ -1233,7 +1340,6 @@ static int render_reader_page(NcursesState *st) {
         size_t image_index = 0;
         char before_text[PATH_MAX_LEN];
         char after_text[PATH_MAX_LEN];
-        int heading_level;
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
         if (split_line_around_marker(line_text,
                                      before_text,
@@ -1243,8 +1349,7 @@ static int render_reader_page(NcursesState *st) {
                                      sizeof(after_text)) == 0) {
             if (before_text[0] != '\0' && y < rows - 1) {
                 draw_reader_text_line(y, cols, before_text);
-                heading_level = heading_level_from_line(before_text);
-                y += heading_level > 0 ? 2 : 1;
+                y += 1 + extra_spacing_for_line(before_text);
             }
 
             if (image_index < st->image_count) {
@@ -1255,8 +1360,7 @@ static int render_reader_page(NcursesState *st) {
 
                 if (after_text[0] != '\0' && y < rows - 1) {
                     draw_reader_text_line(y, cols, after_text);
-                    heading_level = heading_level_from_line(after_text);
-                    y += heading_level > 0 ? 2 : 1;
+                    y += 1 + extra_spacing_for_line(after_text);
                 }
 
                 if (st->sixel_enabled && pending_count < (sizeof(pending_images) / sizeof(pending_images[0]))) {
@@ -1274,8 +1378,7 @@ static int render_reader_page(NcursesState *st) {
             } else {
                 if (after_text[0] != '\0') {
                     draw_reader_text_line(y, cols, after_text);
-                    heading_level = heading_level_from_line(after_text);
-                    y += heading_level > 0 ? 2 : 1;
+                    y += 1 + extra_spacing_for_line(after_text);
                 } else {
                     y++;
                 }
@@ -1284,8 +1387,7 @@ static int render_reader_page(NcursesState *st) {
         }
 #endif
         draw_reader_text_line(y, cols, line_text);
-        heading_level = heading_level_from_line(line_text);
-        y += heading_level > 0 ? 2 : 1;
+        y += 1 + extra_spacing_for_line(line_text);
     }
 
     pagination_free(&layout);
@@ -1301,28 +1403,30 @@ static int render_reader_page(NcursesState *st) {
 
     if (st->sixel_enabled) {
         for (i = 0; i < pending_count; ++i) {
+            int used_rows = pending_images[i].height_px > 0 ? (pending_images[i].height_px + 15) / 16 : 6;
             if (pending_images[i].row >= rows - 1) {
                 continue;
             }
 
+            (void)sixel_draw_at_cursor_auto(&st->runtime,
+                                            pending_images[i].img,
+                                            pending_images[i].row,
+                                            0,
+                                            cols,
+                                            rows,
+                                            used_rows,
+                                            &used_rows);
+
             if (next_inline_area_count < (sizeof(next_inline_areas) / sizeof(next_inline_areas[0]))) {
-                int est_rows = pending_images[i].height_px > 0 ? (pending_images[i].height_px + 15) / 16 : 6;
-                if (est_rows < 1) {
-                    est_rows = 1;
+                if (used_rows < 1) {
+                    used_rows = 1;
                 }
                 next_inline_areas[next_inline_area_count].row = pending_images[i].row;
                 next_inline_areas[next_inline_area_count].col = 0;
-                next_inline_areas[next_inline_area_count].rows = est_rows;
+                next_inline_areas[next_inline_area_count].rows = used_rows;
                 next_inline_areas[next_inline_area_count].cols = cols;
                 next_inline_area_count++;
             }
-
-            (void)sixel_draw_at_cursor(&st->runtime,
-                                       pending_images[i].img,
-                                       pending_images[i].row,
-                                       0,
-                                       pending_images[i].width_px,
-                                       pending_images[i].height_px);
         }
 
         memcpy(prev_inline_areas,
@@ -2181,8 +2285,6 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
             const EpubImage *img = &st->image_entries[st->image_selected];
             int rows;
             int cols;
-            int width_px;
-            int height_px;
 
             if (!st->sixel_enabled) {
                 set_status(st, "Sixel disabled via BYTEWHEEL_TUI_SIXEL=0");
@@ -2190,8 +2292,6 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
             }
 
             getmaxyx(stdscr, rows, cols);
-            width_px = (cols > 20 ? cols - 2 : cols) * 8;
-            height_px = (rows > 12 ? rows - 8 : rows) * 16;
 
             def_prog_mode();
             endwin();
@@ -2201,7 +2301,12 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
             printf("\x1b[3;1H");
             fflush(stdout);
 
-            if (sixel_draw_temp_image(&st->runtime, img, width_px, height_px) != 0) {
+            if (sixel_draw_temp_image_auto(&st->runtime,
+                                           img,
+                                           cols,
+                                           rows,
+                                           rows > 12 ? rows - 8 : rows,
+                                           NULL) != 0) {
                 printf("\n[Sixel render failed]\n");
             }
 

@@ -902,18 +902,19 @@ static int draw_reader_visual_text(GuiState *st,
             text++;
         }
 
-        if (heading_level <= 2 && st->font_title != NULL) {
-            font = st->font_title;
+        if (heading_level <= 2) {
+            font = st->font_main;
             color = st->theme.accent;
-            pad = heading_level == 1 ? 2 : 1;
+            pad = heading_level == 1 ? 1 : 0;
         } else {
             font = st->font_main;
             color = st->theme.ink;
-            pad = heading_level >= 3 ? 1 : 0;
+            pad = 0;
         }
 
         text_x += (heading_level > 1 ? (heading_level - 1) * 6 : 0);
     } else if (starts_with_literal(line_text, "> ")) {
+        text = line_text + 2;
         text_x += 16;
         color = st->theme.soft;
         font = st->font_main;
@@ -929,8 +930,9 @@ static int draw_reader_visual_text(GuiState *st,
         if (st->font_small != NULL) {
             font = st->font_small;
         }
-        pad = 1;
+        pad = 0;
     } else if (starts_with_literal(line_text, "* ")) {
+        text = line_text + 2;
         text_x += 12;
     }
 
@@ -946,6 +948,11 @@ static int draw_reader_visual_text(GuiState *st,
     }
     if (render_line_h > base_line_h) {
         needed_extra = (render_line_h - base_line_h + base_line_h - 1) / base_line_h;
+    }
+
+    if (!(heading_level > 0 || starts_with_literal(line_text, "> ") ||
+          starts_with_literal(line_text, "Caption: ") || starts_with_literal(line_text, "* "))) {
+        needed_extra = 0;
     }
 
     if (extra_spacing_out != NULL) {
@@ -1727,7 +1734,7 @@ static void render_reader(GuiState *st) {
                                                   before_text,
                                                   &before_spacing_extra);
                     line_y += line_h;
-                    if (before_spacing_extra > 0) {
+                    if (before_spacing_extra > 0 && heading_level_from_line(before_text) > 0) {
                         line_y += before_spacing_extra * line_h;
                     }
                     y = line_y;
@@ -1778,8 +1785,8 @@ static void render_reader(GuiState *st) {
                 }
 
                 inline_max_w = remaining_w;
-                if (inline_max_w > (content_w * 4) / 5) {
-                    inline_max_w = (content_w * 4) / 5;
+                if (inline_max_w > (content_w * 7) / 10) {
+                    inline_max_w = (content_w * 7) / 10;
                 }
                 if (inline_max_w < 180) {
                     inline_max_w = 180;
@@ -1802,7 +1809,7 @@ static void render_reader(GuiState *st) {
 
                 img_box.x = line_x;
                 img_box.y = line_y;
-                img_box.w = scaled_w + 10;
+                img_box.w = scaled_w + 4;
                 if (img_box.w > remaining_w) {
                     img_box.w = remaining_w;
                 }
@@ -1822,7 +1829,7 @@ static void render_reader(GuiState *st) {
                     if (st->theme_resolved == THEME_MODE_DARK) {
                         image_bg = (SDL_Color){250, 250, 247, 255};
                     }
-                    rounded_box(st->renderer, img_box, 8, image_bg, st->theme.panel_border, 1);
+                    rounded_box(st->renderer, img_box, 6, image_bg, st->theme.panel_border, 1);
                 }
 
                 rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
@@ -1899,7 +1906,7 @@ static void render_reader(GuiState *st) {
                                                           after_text,
                                                           &after_spacing_extra);
                             y += line_h;
-                            if (after_spacing_extra > 0) {
+                            if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                                 y += after_spacing_extra * line_h;
                             }
                         }
@@ -1921,7 +1928,7 @@ static void render_reader(GuiState *st) {
                                                   after_text,
                                                   &after_spacing_extra);
                     y = line_y + line_h;
-                    if (after_spacing_extra > 0) {
+                    if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                         y += after_spacing_extra * line_h;
                     }
                 } else {
@@ -1933,7 +1940,7 @@ static void render_reader(GuiState *st) {
                                                   after_text,
                                                   &after_spacing_extra);
                     y += line_h;
-                    if (after_spacing_extra > 0) {
+                    if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                         y += after_spacing_extra * line_h;
                     }
                 }
@@ -1951,7 +1958,7 @@ static void render_reader(GuiState *st) {
                                       line_text,
                                       &line_spacing_extra);
         y += line_h;
-        if (line_spacing_extra > 0) {
+        if (line_spacing_extra > 0 && heading_level_from_line(line_text) > 0) {
             y += line_spacing_extra * line_h;
         }
     }

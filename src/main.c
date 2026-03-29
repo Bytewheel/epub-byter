@@ -357,6 +357,92 @@ static int sixel_draw_image_bytes(const unsigned char *data,
     fflush(stdout);
     return 0;
 }
+
+static int probe_image_size(const unsigned char *data,
+                            size_t data_size,
+                            int *width_out,
+                            int *height_out) {
+    SDL_RWops *rw;
+    SDL_Surface *decoded;
+
+    if (width_out == NULL || height_out == NULL || data == NULL || data_size == 0) {
+        return -1;
+    }
+
+    *width_out = 0;
+    *height_out = 0;
+
+    if (init_sixel_image_backend() != 0) {
+        return -1;
+    }
+
+    rw = SDL_RWFromConstMem(data, (int)data_size);
+    if (rw == NULL) {
+        return -1;
+    }
+
+    decoded = IMG_Load_RW(rw, 1);
+    if (decoded == NULL || decoded->w <= 0 || decoded->h <= 0) {
+        if (decoded != NULL) {
+            SDL_FreeSurface(decoded);
+        }
+        return -1;
+    }
+
+    *width_out = decoded->w;
+    *height_out = decoded->h;
+    SDL_FreeSurface(decoded);
+    return 0;
+}
+
+static int estimate_cli_image_height_px(const unsigned char *data,
+                                        size_t data_size,
+                                        size_t term_rows,
+                                        size_t term_cols,
+                                        int width_px) {
+    int image_w = 0;
+    int image_h = 0;
+    int min_rows;
+    int max_rows;
+    int target_rows;
+
+    if (width_px <= 0) {
+        return (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16);
+    }
+
+    min_rows = term_rows > 14 ? (int)(term_rows / 6) : 3;
+    max_rows = term_rows > 10 ? (int)term_rows - 5 : (int)term_rows - 2;
+    if (max_rows < min_rows) {
+        max_rows = min_rows;
+    }
+
+    target_rows = term_rows > 12 ? (int)(term_rows / 2) : (int)term_rows - 4;
+    if (target_rows < min_rows) {
+        target_rows = min_rows;
+    }
+    if (target_rows > max_rows) {
+        target_rows = max_rows;
+    }
+
+    if (probe_image_size(data, data_size, &image_w, &image_h) == 0 && image_w > 0 && image_h > 0) {
+        float rows_est = ((float)image_h * (float)width_px) / ((float)image_w * 16.0f);
+        target_rows = (int)(rows_est + 0.5f);
+
+        if (image_w <= 180 && image_h <= 180 && target_rows > min_rows + 1) {
+            target_rows = min_rows + 1;
+        }
+
+        if (target_rows < min_rows) {
+            target_rows = min_rows;
+        }
+        if (target_rows > max_rows) {
+            target_rows = max_rows;
+        }
+    }
+
+    (void)term_cols;
+    return target_rows * 16;
+}
 #endif
 
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
@@ -598,7 +684,12 @@ static int cli_render_inline_images(const ReaderRuntime *runtime,
                 if (sixel_draw_image_bytes(data,
                                            data_size,
                                            (int)((term_cols > 12 ? term_cols - 1 : term_cols) * 8),
-                                           (int)((term_rows > 8 ? term_rows - 4 : term_rows) * 16)) != 0) {
+                                           estimate_cli_image_height_px(data,
+                                                                        data_size,
+                                                                        term_rows,
+                                                                        term_cols,
+                                                                        (int)((term_cols > 12 ? term_cols - 1 : term_cols) *
+                                                                              8))) != 0) {
                     printf("[Sixel render failed]\n");
                 }
             }
@@ -676,6 +767,104 @@ static void copy_range_trim(char *dst,
     }
     memcpy(dst, start, n);
     dst[n] = '\0';
+}
+
+static int starts_with_literal(const char *text, const char *prefix) {
+    size_t i;
+
+    if (text == NULL || prefix == NULL) {
+        return 0;
+    }
+
+    for (i = 0; prefix[i] != '\0'; ++i) {
+        if (text[i] == '\0' || text[i] != prefix[i]) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static int heading_level_from_line(const char *line_text) {
+    int level = 0;
+
+    if (line_text == NULL) {
+        return 0;
+    }
+
+    while (line_text[level] == '#' && level < 6) {
+        level++;
+    }
+
+    if (level > 0 && line_text[level] == ' ') {
+        return level;
+    }
+
+    return 0;
+}
+
+static int is_horizontal_rule_line(const char *line_text) {
+    int dashes = 0;
+    size_t i;
+
+    if (line_text == NULL) {
+        return 0;
+    }
+
+    for (i = 0; line_text[i] != '\0'; ++i) {
+        if (line_text[i] == '-') {
+            dashes++;
+        } else if (!isspace((unsigned char)line_text[i])) {
+            return 0;
+        }
+    }
+
+    return dashes >= 3;
+}
+
+static void print_reader_visual_line(const char *line_text) {
+    const char *text = line_text;
+    int heading_level;
+
+    if (line_text == NULL) {
+        printf("\n");
+        return;
+    }
+
+    if (is_horizontal_rule_line(line_text)) {
+        printf("----------------------------------------\n");
+        return;
+    }
+
+    heading_level = heading_level_from_line(line_text);
+    if (heading_level > 0) {
+        text = line_text + heading_level;
+        while (*text == ' ') {
+            text++;
+        }
+        printf("%s\n", text);
+        if (heading_level <= 2) {
+            printf("\n");
+        }
+        return;
+    }
+
+    if (starts_with_literal(line_text, "> ")) {
+        printf("  %s\n", line_text + 2);
+        return;
+    }
+
+    if (starts_with_literal(line_text, "* ")) {
+        printf("  %s\n", line_text + 2);
+        return;
+    }
+
+    if (starts_with_literal(line_text, "Caption: ")) {
+        printf("  %s\n", line_text);
+        return;
+    }
+
+    printf("%s\n", line_text);
 }
 
 typedef struct {
@@ -1071,7 +1260,7 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
             continue;
         }
 #endif
-        printf("%s\n", line_text);
+        print_reader_visual_line(line_text);
     }
 
     printf("----------------------------------------\n");
