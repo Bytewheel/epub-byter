@@ -4,7 +4,7 @@
 # compile C with /usr/bin/cc
 C_DEFINES = 
 
-C_INCLUDES = -I/home/burningserenity/Documents/ByteWheel/epub-byter/src -isystem /usr/include/SDL2 -isystem /usr/include/harfbuzz -isystem /usr/include/glib-2.0 -isystem /usr/lib64/glib-2.0/include -isystem /usr/include/freetype2 -isystem /usr/include/libxml2
+C_INCLUDES = -I/home/burningserenity/Documents/ByteWheel/epub-byter/src -isystem /usr/include/SDL2 -isystem /usr/include/harfbuzz -isystem /usr/include/glib-2.0 -isystem /usr/lib64/glib-2.0/include -isystem /usr/include/freetype2 -isystem /usr/include/libpng16 -isystem /usr/include/webp -isystem /usr/include/libxml2
 
-C_FLAGS = -std=gnu11 -D_REENTRANT
+C_FLAGS = -std=gnu11 -D_REENTRANT -DAVIF_DLL -DHWY_SHARED_DEFINE
 

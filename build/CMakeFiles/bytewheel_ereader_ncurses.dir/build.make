@@ -117,6 +117,9 @@ bytewheel_ereader_ncurses: /usr/lib64/libzip.so
 bytewheel_ereader_ncurses: /usr/lib64/libxml2.so
 bytewheel_ereader_ncurses: /system/index/lib64/libncursesw.so
 bytewheel_ereader_ncurses: /system/index/lib64/libtinfow.so
+bytewheel_ereader_ncurses: /usr/lib64/libsixel.so
+bytewheel_ereader_ncurses: /usr/lib64/libSDL2_image.so
+bytewheel_ereader_ncurses: /usr/lib64/libSDL2.so
 bytewheel_ereader_ncurses: CMakeFiles/bytewheel_ereader_ncurses.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking C executable bytewheel_ereader_ncurses"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/bytewheel_ereader_ncurses.dir/link.txt --verbose=$(VERBOSE)

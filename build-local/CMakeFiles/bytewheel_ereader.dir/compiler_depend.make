@@ -9,14 +9,29 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \
   /usr/include/alloca.h \
+  /usr/include/asm-generic/bitsperlong.h \
+  /usr/include/asm-generic/ioctl.h \
+  /usr/include/asm-generic/ioctls.h \
+  /usr/include/asm-generic/sockios.h \
+  /usr/include/asm/bitsperlong.h \
+  /usr/include/asm/ioctl.h \
+  /usr/include/asm/ioctls.h \
+  /usr/include/asm/sockios.h \
   /usr/include/bits/atomic_wide_counter.h \
   /usr/include/bits/byteswap.h \
+  /usr/include/bits/confname.h \
   /usr/include/bits/endian.h \
   /usr/include/bits/endianness.h \
+  /usr/include/bits/environments.h \
   /usr/include/bits/floatn-common.h \
   /usr/include/bits/floatn.h \
+  /usr/include/bits/getopt_core.h \
+  /usr/include/bits/getopt_posix.h \
+  /usr/include/bits/ioctl-types.h \
+  /usr/include/bits/ioctls.h \
   /usr/include/bits/libc-header-start.h \
   /usr/include/bits/long-double.h \
+  /usr/include/bits/posix_opt.h \
   /usr/include/bits/pthreadtypes-arch.h \
   /usr/include/bits/pthreadtypes.h \
   /usr/include/bits/select.h \
@@ -48,6 +63,7 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /usr/include/bits/types/timer_t.h \
   /usr/include/bits/typesizes.h \
   /usr/include/bits/uintn-identity.h \
+  /usr/include/bits/unistd_ext.h \
   /usr/include/bits/waitflags.h \
   /usr/include/bits/waitstatus.h \
   /usr/include/bits/wordsize.h \
@@ -57,14 +73,19 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /usr/include/features.h \
   /usr/include/gnu/stubs-64.h \
   /usr/include/gnu/stubs.h \
+  /usr/include/linux/ioctl.h \
+  /usr/include/linux/sockios.h \
   /usr/include/stdc-predef.h \
   /usr/include/stdio.h \
   /usr/include/stdlib.h \
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/sys/cdefs.h \
+  /usr/include/sys/ioctl.h \
   /usr/include/sys/select.h \
+  /usr/include/sys/ttydefaults.h \
   /usr/include/sys/types.h \
+  /usr/include/unistd.h \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
 
@@ -95,25 +116,17 @@ bytewheel_ereader: /lib64/ld-linux-x86-64.so.2 \
 
 libbytewheel_core.a:
 
-/usr/lib64/libzip.so:
-
 /usr/lib64/libz.so.1:
-
-/usr/lib64/libxml2.so:
 
 /usr/lib64/libicudata.so.78:
 
 /usr/lib64/libcrypto.so.3:
-
-/usr/lib64/libc_nonshared.a:
 
 /usr/lib64/libbz2.so.1:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/crtendS.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/crtbeginS.o:
 
@@ -123,15 +136,19 @@ libbytewheel_core.a:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h:
+/usr/include/unistd.h:
 
 /system/index/lib64/libc.so:
 
 /usr/include/sys/types.h:
 
-/system/index/lib64/crti.o:
+/usr/lib64/libc_nonshared.a:
 
-/usr/include/sys/select.h:
+/usr/include/sys/ttydefaults.h:
+
+/usr/lib64/libxml2.so:
+
+/usr/include/sys/ioctl.h:
 
 /usr/include/sys/cdefs.h:
 
@@ -139,91 +156,169 @@ libbytewheel_core.a:
 
 /usr/include/strings.h:
 
-/usr/include/bits/types.h:
+/usr/include/stdlib.h:
 
-/usr/include/bits/thread-shared-types.h:
+/usr/lib64/libzip.so:
 
-/usr/include/bits/types/FILE.h:
+/usr/include/linux/ioctl.h:
 
-/usr/include/bits/stdint-intn.h:
-
-/usr/include/bits/struct_mutex.h:
+/usr/include/gnu/stubs.h:
 
 /usr/include/gnu/stubs-64.h:
 
-/usr/include/bits/select.h:
-
-/usr/include/bits/types/__fpos64_t.h:
+/usr/include/features.h:
 
 /usr/include/features-time64.h:
 
-/usr/include/stdc-predef.h:
+/usr/include/ctype.h:
 
-/usr/include/bits/pthreadtypes-arch.h:
+/usr/include/bits/wordsize.h:
 
-/usr/include/bits/long-double.h:
+/usr/include/bits/waitstatus.h:
 
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
+/usr/include/bits/waitflags.h:
 
-/usr/include/bits/pthreadtypes.h:
+/usr/include/bits/unistd_ext.h:
 
-/usr/include/bits/floatn.h:
+/usr/include/bits/uintn-identity.h:
 
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
+/usr/include/bits/typesizes.h:
 
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h:
+/usr/include/stdio.h:
+
+/usr/include/bits/types/timer_t.h:
 
 /usr/include/bits/floatn-common.h:
 
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c:
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h:
 
-/usr/include/bits/types/struct_FILE.h:
+/usr/include/bits/endianness.h:
 
-/usr/include/string.h:
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
 
-/usr/include/bits/time64.h:
+/usr/include/asm/ioctls.h:
+
+/usr/include/asm-generic/ioctls.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/crtendS.o:
+
+/usr/include/bits/confname.h:
+
+/usr/include/bits/floatn.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc.a:
 
 /usr/include/bits/byteswap.h:
 
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h:
+/usr/include/string.h:
+
+/usr/include/bits/time64.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h:
+
+/usr/include/asm/sockios.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
+
+/system/index/lib64/crti.o:
+
+/usr/include/sys/select.h:
+
+/usr/include/bits/environments.h:
+
+/usr/include/asm/ioctl.h:
+
+/lib64/libc.so.6:
+
+/usr/include/bits/types/locale_t.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c:
+
+/usr/include/bits/types/struct_FILE.h:
+
+/usr/include/bits/select.h:
+
+/usr/include/bits/types/__fpos64_t.h:
 
 /usr/include/bits/libc-header-start.h:
 
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h:
+
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h:
+
+/usr/include/bits/getopt_posix.h:
+
+/usr/include/linux/sockios.h:
+
+/usr/include/bits/ioctl-types.h:
+
+/usr/include/bits/thread-shared-types.h:
+
+/usr/include/bits/ioctls.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h:
 
-/usr/include/bits/types/clockid_t.h:
-
 /usr/include/bits/atomic_wide_counter.h:
 
-/usr/include/alloca.h:
+/usr/include/bits/types/clockid_t.h:
 
-/usr/include/bits/timesize.h:
+/usr/include/asm-generic/bitsperlong.h:
 
-/usr/include/bits/endian.h:
+/usr/include/bits/types/clock_t.h:
 
 /system/index/lib64/Scrt1.o:
 
 /usr/include/bits/types/__sigset_t.h:
 
-/usr/include/bits/waitflags.h:
+/usr/include/alloca.h:
 
-/usr/include/bits/endianness.h:
+/usr/include/asm-generic/ioctl.h:
 
-CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
+/usr/include/bits/struct_mutex.h:
 
-/usr/include/bits/types/__FILE.h:
+/usr/include/asm-generic/sockios.h:
 
-/usr/include/bits/stdlib-float.h:
+/usr/include/asm/bitsperlong.h:
+
+/usr/include/bits/long-double.h:
+
+/usr/include/bits/posix_opt.h:
+
+/usr/include/bits/endian.h:
+
+/usr/include/bits/timesize.h:
+
+/usr/include/stdc-predef.h:
+
+/usr/include/bits/pthreadtypes-arch.h:
+
+/usr/include/bits/pthreadtypes.h:
+
+/usr/include/bits/stdint-intn.h:
+
+/usr/include/bits/types/struct_timeval.h:
+
+/usr/include/bits/stdio_lim.h:
 
 /usr/include/bits/types/sigset_t.h:
 
-/usr/include/bits/types/__fpos_t.h:
+/usr/include/bits/types/time_t.h:
 
-/usr/include/bits/wordsize.h:
+/usr/include/bits/struct_rwlock.h:
+
+/usr/include/bits/getopt_core.h:
+
+/usr/include/bits/types.h:
+
+/usr/include/bits/types/FILE.h:
+
+CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
+
+/usr/include/bits/stdlib-float.h:
+
+/usr/include/bits/types/__FILE.h:
+
+/usr/include/bits/types/__fpos_t.h:
 
 /usr/include/bits/types/__locale_t.h:
 
@@ -231,42 +326,10 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/include/bits/types/__mbstate_t.h:
 
-/usr/include/bits/types/clock_t.h:
-
-/usr/include/bits/uintn-identity.h:
-
-/usr/include/bits/typesizes.h:
-
-/lib64/libc.so.6:
-
-/usr/include/bits/types/locale_t.h:
-
-/usr/include/bits/types/struct_timespec.h:
-
-/usr/include/bits/stdio_lim.h:
-
-/usr/include/bits/types/struct_timeval.h:
-
-/usr/include/bits/struct_rwlock.h:
-
-/usr/include/bits/types/time_t.h:
-
-/usr/include/stdlib.h:
-
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so:
-
-/usr/include/bits/types/cookie_io_functions_t.h:
 
 /usr/include/endian.h:
 
-/usr/include/bits/waitstatus.h:
+/usr/include/bits/types/cookie_io_functions_t.h:
 
-/usr/include/ctype.h:
-
-/usr/include/features.h:
-
-/usr/include/gnu/stubs.h:
-
-/usr/include/bits/types/timer_t.h:
-
-/usr/include/stdio.h:
+/usr/include/bits/types/struct_timespec.h:

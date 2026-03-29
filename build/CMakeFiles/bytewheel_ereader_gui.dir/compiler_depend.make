@@ -89,6 +89,7 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o: /home/burningserenity/Docum
   /usr/include/SDL2/SDL_haptic.h \
   /usr/include/SDL2/SDL_hidapi.h \
   /usr/include/SDL2/SDL_hints.h \
+  /usr/include/SDL2/SDL_image.h \
   /usr/include/SDL2/SDL_joystick.h \
   /usr/include/SDL2/SDL_keyboard.h \
   /usr/include/SDL2/SDL_keycode.h \
@@ -337,6 +338,7 @@ bytewheel_ereader_gui: /lib64/ld-linux-x86-64.so.2 \
   /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6 \
   /usr/lib64/libFLAC.so.14 \
   /usr/lib64/libSDL2.so \
+  /usr/lib64/libSDL2_image.so \
   /usr/lib64/libSDL2_ttf.so \
   /usr/lib64/libX11.so.6 \
   /usr/lib64/libXau.so.6 \
@@ -347,8 +349,13 @@ bytewheel_ereader_gui: /lib64/ld-linux-x86-64.so.2 \
   /usr/lib64/libXi.so.6 \
   /usr/lib64/libXrandr.so.2 \
   /usr/lib64/libXrender.so.1 \
+  /usr/lib64/libaom.so.3 \
   /usr/lib64/libasound.so.2 \
   /usr/lib64/libasyncns.so.0 \
+  /usr/lib64/libavif.so.16 \
+  /usr/lib64/libbrotlicommon.so.1 \
+  /usr/lib64/libbrotlidec.so.1 \
+  /usr/lib64/libbrotlienc.so.1 \
   /usr/lib64/libbz2.so.1 \
   /usr/lib64/libc_nonshared.a \
   /usr/lib64/libcrypto.so.3 \
@@ -359,8 +366,13 @@ bytewheel_ereader_gui: /lib64/ld-linux-x86-64.so.2 \
   /usr/lib64/libglib-2.0.so.0 \
   /usr/lib64/libgraphite2.so.3 \
   /usr/lib64/libharfbuzz.so.0 \
+  /usr/lib64/libhwy.so.1 \
   /usr/lib64/libicudata.so.78 \
   /usr/lib64/libicuuc.so.78 \
+  /usr/lib64/libjpeg.so.62 \
+  /usr/lib64/libjxl.so.0.11 \
+  /usr/lib64/libjxl_cms.so.0.11 \
+  /usr/lib64/liblcms2.so.2 \
   /usr/lib64/libmp3lame.so.0 \
   /usr/lib64/libmpg123.so.0 \
   /usr/lib64/libogg.so.0 \
@@ -369,12 +381,16 @@ bytewheel_ereader_gui: /lib64/ld-linux-x86-64.so.2 \
   /usr/lib64/libpipewire-0.3.so.0 \
   /usr/lib64/libpng16.so.16 \
   /usr/lib64/libpulse.so.0 \
+  /usr/lib64/libsharpyuv.so.0 \
   /usr/lib64/libsndfile.so.1 \
+  /usr/lib64/libtiff.so.6 \
   /usr/lib64/libvorbis.so.0 \
   /usr/lib64/libvorbisenc.so.2 \
   /usr/lib64/libwayland-client.so.0 \
   /usr/lib64/libwayland-cursor.so.0 \
   /usr/lib64/libwayland-egl.so.1 \
+  /usr/lib64/libwebp.so.7 \
+  /usr/lib64/libwebpdemux.so.2 \
   /usr/lib64/libxcb.so.1 \
   /usr/lib64/libxkbcommon.so.0 \
   /usr/lib64/libxml2.so \
@@ -398,6 +414,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib64/libxcb.so.1:
 
+/usr/lib64/libwebp.so.7:
+
 /usr/lib64/libwayland-cursor.so.0:
 
 /usr/lib64/libsndfile.so.1:
@@ -414,7 +432,11 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib64/libmp3lame.so.0:
 
+/usr/lib64/liblcms2.so.2:
+
 /usr/lib64/libicudata.so.78:
+
+/usr/lib64/libhwy.so.1:
 
 /usr/lib64/libxml2.so:
 
@@ -430,9 +452,15 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib64/libdecor-0.so.0:
 
+/usr/lib64/libtiff.so.6:
+
 /usr/lib64/libdbus-1.so.3:
 
 /usr/lib64/libbz2.so.1:
+
+/usr/lib64/libbrotlidec.so.1:
+
+/usr/lib64/libavif.so.16:
 
 /usr/lib64/libasyncns.so.0:
 
@@ -480,6 +508,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavesintrin.h:
 
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveoptintrin.h:
+
 /usr/include/bits/fp-logb.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16vlintrin.h:
@@ -522,11 +552,19 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/include/SDL2/SDL_keyboard.h:
 
+/usr/include/SDL2/SDL_image.h:
+
+/usr/include/alloca.h:
+
+/usr/lib64/libbrotlicommon.so.1:
+
 /usr/include/SDL2/SDL_hints.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/lzcntintrin.h:
 
 /usr/include/SDL2/SDL_gamecontroller.h:
+
+/usr/lib64/libbrotlienc.so.1:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/main_gui.c:
 
@@ -565,6 +603,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h:
 
 /usr/include/SDL2/SDL.h:
+
+/usr/lib64/libjxl_cms.so.0.11:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
 
@@ -688,11 +728,11 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/include/SDL2/SDL_loadso.h:
 
+/usr/lib64/libjpeg.so.62:
+
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/prfchiintrin.h:
 
 /usr/include/strings.h:
-
-/usr/include/alloca.h:
 
 /usr/include/bits/timesize.h:
 
@@ -709,6 +749,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/lib64/libmpg123.so.0:
 
 /usr/include/bits/waitflags.h:
+
+/usr/lib64/libaom.so.3:
 
 /usr/include/SDL2/SDL_gesture.h:
 
@@ -898,8 +940,6 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmivlintrin.h:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveoptintrin.h:
-
 /usr/include/bits/posix1_lim.h:
 
 /usr/include/wchar.h:
@@ -990,6 +1030,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clzerointrin.h:
 
+/usr/lib64/libjxl.so.0.11:
+
 /usr/include/bits/getopt_posix.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/emmintrin.h:
@@ -1003,6 +1045,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mmintrin.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/movdirintrin.h:
+
+/usr/lib64/libsharpyuv.so.0:
 
 /usr/include/bits/libc-header-start.h:
 
@@ -1019,6 +1063,10 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/main_gui.c.o:
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tsxldtrkintrin.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/waitpkgintrin.h:
+
+/usr/lib64/libwebpdemux.so.2:
+
+/usr/lib64/libSDL2_image.so:
 
 /usr/include/SDL2/SDL_rect.h:
 

@@ -90,6 +90,7 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: /home/burningsereni
   /usr/include/bits/getopt_posix.h \
   /usr/include/bits/libc-header-start.h \
   /usr/include/bits/local_lim.h \
+  /usr/include/bits/locale.h \
   /usr/include/bits/long-double.h \
   /usr/include/bits/posix1_lim.h \
   /usr/include/bits/posix2_lim.h \
@@ -152,6 +153,7 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: /home/burningsereni
   /usr/include/limits.h \
   /usr/include/linux/errno.h \
   /usr/include/linux/limits.h \
+  /usr/include/locale.h \
   /usr/include/ncursesw/curses.h \
   /usr/include/ncursesw/ncurses_dll.h \
   /usr/include/ncursesw/unctrl.h \
@@ -209,6 +211,10 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 libbytewheel_core.a:
 
 /usr/lib64/libc_nonshared.a:
+
+/usr/lib64/libbz2.so.1:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
 
 /usr/include/stdio.h:
 
@@ -404,6 +410,10 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o:
 
 /usr/include/bits/errno.h:
 
+/usr/include/bits/locale.h:
+
+/lib64/ld-linux-x86-64.so.2:
+
 /usr/include/bits/posix1_lim.h:
 
 /usr/include/bits/posix2_lim.h:
@@ -429,6 +439,8 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o:
 /usr/include/bits/types/mbstate_t.h:
 
 /usr/include/bits/types/wint_t.h:
+
+/usr/include/locale.h:
 
 /usr/include/bits/uio_lim.h:
 
@@ -460,8 +472,6 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/limits.h:
 
-/lib64/ld-linux-x86-64.so.2:
-
 /usr/include/bits/atomic_wide_counter.h:
 
 /usr/include/bits/posix_opt.h:
@@ -471,7 +481,3 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o:
 /lib64/libtinfow.so.6:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
-
-/usr/lib64/libbz2.so.1:

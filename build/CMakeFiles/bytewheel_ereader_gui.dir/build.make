@@ -114,6 +114,7 @@ bytewheel_ereader_gui: CMakeFiles/bytewheel_ereader_gui.dir/build.make
 bytewheel_ereader_gui: CMakeFiles/bytewheel_ereader_gui.dir/compiler_depend.ts
 bytewheel_ereader_gui: libbytewheel_core.a
 bytewheel_ereader_gui: /usr/lib64/libSDL2_ttf.so
+bytewheel_ereader_gui: /usr/lib64/libSDL2_image.so
 bytewheel_ereader_gui: /usr/lib64/libSDL2.so
 bytewheel_ereader_gui: /usr/lib64/libzip.so
 bytewheel_ereader_gui: /usr/lib64/libxml2.so

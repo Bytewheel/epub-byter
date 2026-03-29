@@ -8,19 +8,95 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h \
+  /usr/include/SDL2/SDL.h \
+  /usr/include/SDL2/SDL_assert.h \
+  /usr/include/SDL2/SDL_atomic.h \
+  /usr/include/SDL2/SDL_audio.h \
+  /usr/include/SDL2/SDL_blendmode.h \
+  /usr/include/SDL2/SDL_clipboard.h \
+  /usr/include/SDL2/SDL_config.h \
+  /usr/include/SDL2/SDL_cpuinfo.h \
+  /usr/include/SDL2/SDL_endian.h \
+  /usr/include/SDL2/SDL_error.h \
+  /usr/include/SDL2/SDL_events.h \
+  /usr/include/SDL2/SDL_filesystem.h \
+  /usr/include/SDL2/SDL_gamecontroller.h \
+  /usr/include/SDL2/SDL_gesture.h \
+  /usr/include/SDL2/SDL_guid.h \
+  /usr/include/SDL2/SDL_haptic.h \
+  /usr/include/SDL2/SDL_hidapi.h \
+  /usr/include/SDL2/SDL_hints.h \
+  /usr/include/SDL2/SDL_image.h \
+  /usr/include/SDL2/SDL_joystick.h \
+  /usr/include/SDL2/SDL_keyboard.h \
+  /usr/include/SDL2/SDL_keycode.h \
+  /usr/include/SDL2/SDL_loadso.h \
+  /usr/include/SDL2/SDL_locale.h \
+  /usr/include/SDL2/SDL_log.h \
+  /usr/include/SDL2/SDL_main.h \
+  /usr/include/SDL2/SDL_messagebox.h \
+  /usr/include/SDL2/SDL_metal.h \
+  /usr/include/SDL2/SDL_misc.h \
+  /usr/include/SDL2/SDL_mouse.h \
+  /usr/include/SDL2/SDL_mutex.h \
+  /usr/include/SDL2/SDL_pixels.h \
+  /usr/include/SDL2/SDL_platform.h \
+  /usr/include/SDL2/SDL_power.h \
+  /usr/include/SDL2/SDL_quit.h \
+  /usr/include/SDL2/SDL_rect.h \
+  /usr/include/SDL2/SDL_render.h \
+  /usr/include/SDL2/SDL_rwops.h \
+  /usr/include/SDL2/SDL_scancode.h \
+  /usr/include/SDL2/SDL_sensor.h \
+  /usr/include/SDL2/SDL_shape.h \
+  /usr/include/SDL2/SDL_stdinc.h \
+  /usr/include/SDL2/SDL_surface.h \
+  /usr/include/SDL2/SDL_system.h \
+  /usr/include/SDL2/SDL_thread.h \
+  /usr/include/SDL2/SDL_timer.h \
+  /usr/include/SDL2/SDL_touch.h \
+  /usr/include/SDL2/SDL_version.h \
+  /usr/include/SDL2/SDL_video.h \
+  /usr/include/SDL2/begin_code.h \
+  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
+  /usr/include/asm-generic/bitsperlong.h \
+  /usr/include/asm-generic/ioctl.h \
+  /usr/include/asm-generic/ioctls.h \
+  /usr/include/asm-generic/sockios.h \
+  /usr/include/asm/bitsperlong.h \
+  /usr/include/asm/ioctl.h \
+  /usr/include/asm/ioctls.h \
+  /usr/include/asm/sockios.h \
   /usr/include/bits/atomic_wide_counter.h \
   /usr/include/bits/byteswap.h \
+  /usr/include/bits/confname.h \
   /usr/include/bits/endian.h \
   /usr/include/bits/endianness.h \
+  /usr/include/bits/environments.h \
   /usr/include/bits/floatn-common.h \
   /usr/include/bits/floatn.h \
+  /usr/include/bits/flt-eval-method.h \
+  /usr/include/bits/fp-fast.h \
+  /usr/include/bits/fp-logb.h \
+  /usr/include/bits/getopt_core.h \
+  /usr/include/bits/getopt_posix.h \
+  /usr/include/bits/ioctl-types.h \
+  /usr/include/bits/ioctls.h \
   /usr/include/bits/libc-header-start.h \
+  /usr/include/bits/libm-simd-decl-stubs.h \
   /usr/include/bits/long-double.h \
+  /usr/include/bits/math-vector.h \
+  /usr/include/bits/mathcalls-helper-functions.h \
+  /usr/include/bits/mathcalls-macros.h \
+  /usr/include/bits/mathcalls.h \
+  /usr/include/bits/posix_opt.h \
   /usr/include/bits/pthreadtypes-arch.h \
   /usr/include/bits/pthreadtypes.h \
   /usr/include/bits/select.h \
   /usr/include/bits/stdint-intn.h \
+  /usr/include/bits/stdint-least.h \
+  /usr/include/bits/stdint-uintn.h \
   /usr/include/bits/stdio_lim.h \
   /usr/include/bits/stdlib-float.h \
   /usr/include/bits/struct_mutex.h \
@@ -40,16 +116,20 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /usr/include/bits/types/clockid_t.h \
   /usr/include/bits/types/cookie_io_functions_t.h \
   /usr/include/bits/types/locale_t.h \
+  /usr/include/bits/types/mbstate_t.h \
   /usr/include/bits/types/sigset_t.h \
   /usr/include/bits/types/struct_FILE.h \
   /usr/include/bits/types/struct_timespec.h \
   /usr/include/bits/types/struct_timeval.h \
   /usr/include/bits/types/time_t.h \
   /usr/include/bits/types/timer_t.h \
+  /usr/include/bits/types/wint_t.h \
   /usr/include/bits/typesizes.h \
   /usr/include/bits/uintn-identity.h \
+  /usr/include/bits/unistd_ext.h \
   /usr/include/bits/waitflags.h \
   /usr/include/bits/waitstatus.h \
+  /usr/include/bits/wchar.h \
   /usr/include/bits/wordsize.h \
   /usr/include/ctype.h \
   /usr/include/endian.h \
@@ -57,16 +137,131 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/B
   /usr/include/features.h \
   /usr/include/gnu/stubs-64.h \
   /usr/include/gnu/stubs.h \
+  /usr/include/inttypes.h \
+  /usr/include/linux/ioctl.h \
+  /usr/include/linux/sockios.h \
+  /usr/include/math.h \
+  /usr/include/sixel.h \
   /usr/include/stdc-predef.h \
+  /usr/include/stdint.h \
   /usr/include/stdio.h \
   /usr/include/stdlib.h \
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/sys/cdefs.h \
+  /usr/include/sys/ioctl.h \
   /usr/include/sys/select.h \
+  /usr/include/sys/ttydefaults.h \
   /usr/include/sys/types.h \
+  /usr/include/unistd.h \
+  /usr/include/wchar.h \
+  /usr/include/x86_64-pc-linux-gnu/SDL2/SDL_config.h \
+  /usr/include/x86_64-pc-linux-gnu/SDL2/SDL_platform.h \
+  /usr/include/x86_64-pc-linux-gnu/SDL2/begin_code.h \
+  /usr/include/x86_64-pc-linux-gnu/SDL2/close_code.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/adxintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxbf16intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxcomplexintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxfp16intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxint8intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxtileintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx2intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx5124fmapsintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx5124vnniwintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bf16intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bf16vlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bitalgintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bitalgvlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bwintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512cdintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512dqintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512erintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16vlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512ifmaintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512ifmavlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512pfintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2vlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmiintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmivlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vlbwintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vldqintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vnniintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vnnivlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vp2intersectintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vp2intersectvlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vpopcntdqintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vpopcntdqvlintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxifmaintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxneconvertintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniint16intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniint8intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/bmi2intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/bmiintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cetintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cldemoteintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clflushoptintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clwbintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clzerointrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cmpccxaddintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/emmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/enqcmdintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/f16cintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/float.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/fmaintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/fxsrintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/gfniintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/hresetintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/ia32intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/immintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/keylockerintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/lwpintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/lzcntintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mm_malloc.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/movdirintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitxintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pconfigintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pkuintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pmmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/popcntintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/prfchiintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/prfchwintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/raointintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/rdseedintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/rtmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/serializeintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sgxintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sha512intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/shaintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sm3intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sm4intrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/smmintrin.h \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h \
-  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tbmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tmmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tsxldtrkintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/uintrintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/usermsrintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vpclmulqdqintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/waitpkgintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/wbnoinvdintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/wmmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/x86gprintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xmmintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavecintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveoptintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavesintrin.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xtestintrin.h
 
 bytewheel_ereader: /lib64/ld-linux-x86-64.so.2 \
   /lib64/libc.so.6 \
@@ -81,192 +276,786 @@ bytewheel_ereader: /lib64/ld-linux-x86-64.so.2 \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1 \
   /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6 \
+  /usr/lib64/libFLAC.so.14 \
+  /usr/lib64/libSDL2.so \
+  /usr/lib64/libSDL2_image.so \
+  /usr/lib64/libX11.so.6 \
+  /usr/lib64/libXau.so.6 \
+  /usr/lib64/libXcursor.so.1 \
+  /usr/lib64/libXdmcp.so.6 \
+  /usr/lib64/libXext.so.6 \
+  /usr/lib64/libXfixes.so.3 \
+  /usr/lib64/libXi.so.6 \
+  /usr/lib64/libXrandr.so.2 \
+  /usr/lib64/libXrender.so.1 \
+  /usr/lib64/libaom.so.3 \
+  /usr/lib64/libasound.so.2 \
+  /usr/lib64/libasyncns.so.0 \
+  /usr/lib64/libavif.so.16 \
+  /usr/lib64/libblkid.so.1 \
+  /usr/lib64/libbrotlicommon.so.1 \
+  /usr/lib64/libbrotlidec.so.1 \
+  /usr/lib64/libbrotlienc.so.1 \
   /usr/lib64/libbz2.so.1 \
   /usr/lib64/libc_nonshared.a \
+  /usr/lib64/libcares.so.2 \
   /usr/lib64/libcrypto.so.3 \
+  /usr/lib64/libcurl.so.4 \
+  /usr/lib64/libdbus-1.so.3 \
+  /usr/lib64/libdecor-0.so.0 \
+  /usr/lib64/libffi.so.8 \
+  /usr/lib64/libfreetype.so.6 \
+  /usr/lib64/libgd.so.3 \
+  /usr/lib64/libgdk_pixbuf-2.0.so.0 \
+  /usr/lib64/libgio-2.0.so.0 \
+  /usr/lib64/libglib-2.0.so.0 \
+  /usr/lib64/libgmodule-2.0.so.0 \
+  /usr/lib64/libgobject-2.0.so.0 \
+  /usr/lib64/libhwy.so.1 \
   /usr/lib64/libicudata.so.78 \
   /usr/lib64/libicuuc.so.78 \
+  /usr/lib64/libidn2.so.0 \
+  /usr/lib64/libjpeg.so.62 \
+  /usr/lib64/libjxl.so.0.11 \
+  /usr/lib64/libjxl_cms.so.0.11 \
+  /usr/lib64/liblcms2.so.2 \
+  /usr/lib64/libmount.so.1 \
+  /usr/lib64/libmp3lame.so.0 \
+  /usr/lib64/libmpg123.so.0 \
+  /usr/lib64/libnghttp2.so.14 \
+  /usr/lib64/libnghttp3.so.9 \
+  /usr/lib64/libngtcp2.so.16 \
+  /usr/lib64/libngtcp2_crypto_ossl.so.0 \
+  /usr/lib64/libogg.so.0 \
+  /usr/lib64/libopus.so.0 \
+  /usr/lib64/libpcre2-8.so.0 \
+  /usr/lib64/libpipewire-0.3.so.0 \
+  /usr/lib64/libpng16.so.16 \
+  /usr/lib64/libpsl.so.5 \
+  /usr/lib64/libpulse.so.0 \
+  /usr/lib64/libsharpyuv.so.0 \
+  /usr/lib64/libsixel.so \
+  /usr/lib64/libsndfile.so.1 \
+  /usr/lib64/libssl.so.3 \
+  /usr/lib64/libtiff.so.6 \
+  /usr/lib64/libunistring.so.5 \
+  /usr/lib64/libvorbis.so.0 \
+  /usr/lib64/libvorbisenc.so.2 \
+  /usr/lib64/libwayland-client.so.0 \
+  /usr/lib64/libwayland-cursor.so.0 \
+  /usr/lib64/libwayland-egl.so.1 \
+  /usr/lib64/libwebp.so.7 \
+  /usr/lib64/libwebpdemux.so.2 \
+  /usr/lib64/libxcb.so.1 \
+  /usr/lib64/libxkbcommon.so.0 \
   /usr/lib64/libxml2.so \
   /usr/lib64/libz.so.1 \
   /usr/lib64/libzip.so \
+  /usr/lib64/pulseaudio/libpulsecommon-17.0.so \
   CMakeFiles/bytewheel_ereader.dir/src/main.c.o \
   libbytewheel_core.a
 
 
 libbytewheel_core.a:
 
-/usr/lib64/libzip.so:
+CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
+
+/usr/lib64/pulseaudio/libpulsecommon-17.0.so:
 
 /usr/lib64/libz.so.1:
 
 /usr/lib64/libxml2.so:
 
+/usr/lib64/libxcb.so.1:
+
+/usr/lib64/libwebp.so.7:
+
+/usr/lib64/libwayland-cursor.so.0:
+
+/usr/lib64/libvorbis.so.0:
+
+/usr/lib64/libunistring.so.5:
+
+/usr/lib64/libssl.so.3:
+
+/usr/lib64/libsndfile.so.1:
+
+/usr/lib64/libpulse.so.0:
+
+/usr/lib64/libpsl.so.5:
+
+/usr/lib64/libpng16.so.16:
+
+/usr/lib64/libpipewire-0.3.so.0:
+
+/usr/lib64/libpcre2-8.so.0:
+
+/usr/lib64/libogg.so.0:
+
+/usr/lib64/libngtcp2.so.16:
+
+/usr/lib64/libmp3lame.so.0:
+
+/usr/lib64/liblcms2.so.2:
+
+/usr/lib64/libidn2.so.0:
+
 /usr/lib64/libicudata.so.78:
 
-/usr/lib64/libcrypto.so.3:
+/usr/lib64/libhwy.so.1:
 
-/usr/lib64/libc_nonshared.a:
+/usr/lib64/libgmodule-2.0.so.0:
+
+/usr/lib64/libglib-2.0.so.0:
+
+/usr/lib64/libgio-2.0.so.0:
+
+/usr/lib64/libffi.so.8:
+
+/usr/lib64/libwayland-client.so.0:
+
+/usr/lib64/libnghttp2.so.14:
+
+/usr/lib64/libdecor-0.so.0:
+
+/usr/lib64/libtiff.so.6:
+
+/usr/lib64/libdbus-1.so.3:
+
+/usr/lib64/libcares.so.2:
 
 /usr/lib64/libbz2.so.1:
+
+/usr/lib64/libbrotlienc.so.1:
+
+/usr/lib64/libbrotlidec.so.1:
+
+/usr/lib64/libavif.so.16:
+
+/usr/lib64/libasyncns.so.0:
+
+/usr/lib64/libasound.so.2:
+
+/usr/lib64/libXfixes.so.3:
+
+/usr/lib64/libXext.so.6:
+
+/usr/lib64/libXcursor.so.1:
+
+/usr/lib64/libSDL2.so:
+
+/usr/lib64/libFLAC.so.14:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1:
 
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so:
+
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/crtendS.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/crtbeginS.o:
 
-/lib64/libm.so.6:
-
-/lib64/ld-linux-x86-64.so.2:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h:
-
 /system/index/lib64/libc.so:
-
-/usr/include/sys/types.h:
-
-/system/index/lib64/crti.o:
-
-/usr/include/sys/select.h:
-
-/usr/include/sys/cdefs.h:
 
 /system/index/lib64/crtn.o:
 
-/usr/include/strings.h:
-
-/usr/include/bits/types.h:
-
-/usr/include/bits/thread-shared-types.h:
-
-/usr/include/bits/types/FILE.h:
-
-/usr/include/bits/stdint-intn.h:
-
-/usr/include/bits/struct_mutex.h:
-
-/usr/include/gnu/stubs-64.h:
-
-/usr/include/bits/select.h:
-
-/usr/include/bits/types/__fpos64_t.h:
-
-/usr/include/features-time64.h:
-
-/usr/include/stdc-predef.h:
-
-/usr/include/bits/pthreadtypes-arch.h:
-
-/usr/include/bits/long-double.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
-
-/usr/include/bits/pthreadtypes.h:
-
-/usr/include/bits/floatn.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h:
-
-/usr/include/bits/floatn-common.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c:
-
-/usr/include/bits/types/struct_FILE.h:
-
-/usr/include/string.h:
-
-/usr/include/bits/time64.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc.a:
-
-/usr/include/bits/byteswap.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h:
-
-/usr/include/bits/libc-header-start.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h:
-
-/usr/include/bits/types/clockid_t.h:
-
-/usr/include/bits/atomic_wide_counter.h:
-
-/usr/include/alloca.h:
-
-/usr/include/bits/timesize.h:
-
-/usr/include/bits/endian.h:
+/system/index/lib64/crti.o:
 
 /system/index/lib64/Scrt1.o:
 
-/usr/include/bits/types/__sigset_t.h:
-
-/usr/include/bits/waitflags.h:
-
-/usr/include/bits/endianness.h:
-
-CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
-
-/usr/include/bits/types/__FILE.h:
-
-/usr/include/bits/stdlib-float.h:
-
-/usr/include/bits/types/sigset_t.h:
-
-/usr/include/bits/types/__fpos_t.h:
-
-/usr/include/bits/wordsize.h:
-
-/usr/include/bits/types/__locale_t.h:
-
-/usr/lib64/libicuuc.so.78:
-
-/usr/include/bits/types/__mbstate_t.h:
-
-/usr/include/bits/types/clock_t.h:
-
-/usr/include/bits/uintn-identity.h:
-
-/usr/include/bits/typesizes.h:
+/lib64/libm.so.6:
 
 /lib64/libc.so.6:
 
-/usr/include/bits/types/locale_t.h:
+/usr/lib64/libXau.so.6:
 
-/usr/include/bits/types/struct_timespec.h:
+/lib64/ld-linux-x86-64.so.2:
 
-/usr/include/bits/stdio_lim.h:
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xtestintrin.h:
 
-/usr/include/bits/types/struct_timeval.h:
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavesintrin.h:
 
-/usr/include/bits/struct_rwlock.h:
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveoptintrin.h:
 
-/usr/include/bits/types/time_t.h:
+/usr/include/bits/unistd_ext.h:
 
-/usr/include/stdlib.h:
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxtileintrin.h:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so:
+/usr/lib64/libgdk_pixbuf-2.0.so.0:
 
-/usr/include/bits/types/cookie_io_functions_t.h:
+/usr/include/SDL2/SDL.h:
 
-/usr/include/endian.h:
+/usr/include/bits/typesizes.h:
 
-/usr/include/bits/waitstatus.h:
-
-/usr/include/ctype.h:
-
-/usr/include/features.h:
-
-/usr/include/gnu/stubs.h:
+/usr/include/SDL2/SDL_cpuinfo.h:
 
 /usr/include/bits/types/timer_t.h:
 
+/usr/include/bits/types/locale_t.h:
+
+/usr/lib64/libXrandr.so.2:
+
+/usr/include/SDL2/SDL_touch.h:
+
+/usr/include/bits/types/clock_t.h:
+
+/usr/lib64/libngtcp2_crypto_ossl.so.0:
+
+/usr/include/bits/ioctls.h:
+
+/usr/include/bits/mathcalls.h:
+
+/usr/include/bits/types/__mbstate_t.h:
+
+/usr/include/bits/stdio_lim.h:
+
+/usr/include/bits/types/__locale_t.h:
+
+/usr/include/bits/types/__fpos64_t.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vpopcntdqintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vnnivlintrin.h:
+
+/usr/include/bits/stdint-uintn.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sm3intrin.h:
+
+/usr/include/bits/select.h:
+
+/usr/include/bits/pthreadtypes-arch.h:
+
+/usr/include/gnu/stubs.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/smmintrin.h:
+
+/usr/include/bits/mathcalls-helper-functions.h:
+
+/usr/include/string.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vp2intersectvlintrin.h:
+
+/usr/include/bits/math-vector.h:
+
+/usr/include/bits/long-double.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sha512intrin.h:
+
+/usr/include/bits/libm-simd-decl-stubs.h:
+
+/usr/lib64/libvorbisenc.so.2:
+
+/usr/include/bits/thread-shared-types.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/lwpintrin.h:
+
+/usr/include/bits/ioctl-types.h:
+
+/usr/include/SDL2/SDL_sensor.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16vlintrin.h:
+
+/usr/include/bits/floatn.h:
+
+/usr/include/bits/endianness.h:
+
+/usr/include/bits/types/__FILE.h:
+
+/usr/include/features.h:
+
+/usr/include/bits/timesize.h:
+
+/usr/include/bits/types/cookie_io_functions_t.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cldemoteintrin.h:
+
+/usr/include/bits/endian.h:
+
+/usr/include/SDL2/SDL_timer.h:
+
+/usr/include/bits/atomic_wide_counter.h:
+
+/usr/include/SDL2/SDL_gamecontroller.h:
+
+/usr/include/bits/posix_opt.h:
+
+/usr/include/asm/sockios.h:
+
+/usr/include/SDL2/SDL_platform.h:
+
+/usr/include/asm/ioctl.h:
+
+/usr/lib64/libxkbcommon.so.0:
+
+/usr/include/SDL2/SDL_main.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniint16intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxbf16intrin.h:
+
+/usr/include/bits/types/sigset_t.h:
+
+/usr/include/SDL2/SDL_stdinc.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxcomplexintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tbmintrin.h:
+
+/usr/include/asm-generic/bitsperlong.h:
+
+/usr/include/SDL2/SDL_joystick.h:
+
+/usr/lib64/libbrotlicommon.so.1:
+
+/usr/include/SDL2/SDL_hints.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/lzcntintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitxintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/rdseedintrin.h:
+
+/usr/include/SDL2/SDL_keyboard.h:
+
+/usr/include/SDL2/SDL_clipboard.h:
+
+/usr/include/bits/types.h:
+
+/usr/include/bits/getopt_core.h:
+
+/usr/include/SDL2/SDL_haptic.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/fxsrintrin.h:
+
+/usr/include/bits/types/struct_timespec.h:
+
+/usr/include/SDL2/SDL_hidapi.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2intrin.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/f16cintrin.h:
+
+/usr/lib64/libgd.so.3:
+
+/usr/include/bits/environments.h:
+
+/usr/include/bits/types/struct_FILE.h:
+
+/usr/include/SDL2/SDL_power.h:
+
+/usr/include/bits/floatn-common.h:
+
+/usr/include/SDL2/SDL_guid.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/adxintrin.h:
+
+/usr/include/SDL2/SDL_pixels.h:
+
+/usr/lib64/libXrender.so.1:
+
+/usr/include/SDL2/SDL_events.h:
+
+/usr/include/SDL2/SDL_image.h:
+
+/usr/include/alloca.h:
+
+/usr/include/asm-generic/ioctl.h:
+
+/usr/include/bits/types/time_t.h:
+
+/usr/include/SDL2/SDL_endian.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsavecintrin.h:
+
+/usr/include/stdlib.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h:
+
+/usr/include/asm-generic/ioctls.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxifmaintrin.h:
+
+/usr/include/SDL2/SDL_error.h:
+
+/usr/include/SDL2/SDL_config.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2vlintrin.h:
+
+/usr/include/SDL2/SDL_misc.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512cdintrin.h:
+
+/usr/include/SDL2/SDL_assert.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h:
+
+/usr/lib64/libjxl_cms.so.0.11:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
+
+/usr/lib64/libjxl.so.0.11:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/emmintrin.h:
+
+/usr/include/bits/getopt_posix.h:
+
+/usr/include/SDL2/SDL_log.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mm_malloc.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bitalgintrin.h:
+
+/usr/include/bits/flt-eval-method.h:
+
+/usr/include/bits/types/FILE.h:
+
+/usr/include/bits/byteswap.h:
+
+/usr/include/SDL2/SDL_video.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bf16vlintrin.h:
+
+/usr/lib64/libmpg123.so.0:
+
+/usr/include/bits/waitflags.h:
+
+/usr/lib64/libaom.so.3:
+
+/usr/include/SDL2/SDL_gesture.h:
+
+/usr/include/ctype.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512erintrin.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/wbnoinvdintrin.h:
+
+/usr/include/bits/mathcalls-macros.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pmmintrin.h:
+
+/usr/include/SDL2/SDL_audio.h:
+
+/usr/include/bits/types/__fpos_t.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512ifmavlintrin.h:
+
+/usr/include/SDL2/SDL_loadso.h:
+
+/usr/include/SDL2/SDL_locale.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/serializeintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/keylockerintrin.h:
+
+/usr/lib64/libwayland-egl.so.1:
+
+/usr/include/SDL2/SDL_messagebox.h:
+
+/usr/include/bits/struct_rwlock.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h:
+
+/usr/include/bits/stdlib-float.h:
+
+/usr/include/SDL2/SDL_metal.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bf16intrin.h:
+
+/usr/include/bits/types/struct_timeval.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pkuintrin.h:
+
+/usr/include/bits/types/__sigset_t.h:
+
+/usr/include/SDL2/SDL_filesystem.h:
+
+/usr/include/SDL2/SDL_keycode.h:
+
+/usr/include/x86_64-pc-linux-gnu/SDL2/SDL_config.h:
+
+/usr/include/SDL2/SDL_blendmode.h:
+
+/usr/include/SDL2/SDL_render.h:
+
+/usr/lib64/libopus.so.0:
+
+/usr/include/bits/waitstatus.h:
+
+/usr/include/bits/wchar.h:
+
+/usr/include/SDL2/SDL_atomic.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tmmintrin.h:
+
+/usr/include/bits/confname.h:
+
+/usr/include/linux/sockios.h:
+
+/usr/include/bits/types/clockid_t.h:
+
+/usr/include/bits/stdint-intn.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/enqcmdintrin.h:
+
+/usr/include/bits/pthreadtypes.h:
+
+/usr/include/SDL2/SDL_scancode.h:
+
+/usr/include/SDL2/SDL_surface.h:
+
+/usr/include/bits/time64.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxneconvertintrin.h:
+
+/usr/include/SDL2/close_code.h:
+
+/usr/include/SDL2/SDL_mouse.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/raointintrin.h:
+
+/usr/include/SDL2/SDL_system.h:
+
+/usr/lib64/libgobject-2.0.so.0:
+
+/usr/include/bits/uintn-identity.h:
+
+/usr/include/SDL2/begin_code.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vlbwintrin.h:
+
+/usr/include/SDL2/SDL_version.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc.a:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/uintrintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/fmaintrin.h:
+
+/usr/lib64/libX11.so.6:
+
+/usr/include/bits/stdint-least.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/rtmintrin.h:
+
+/usr/include/features-time64.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h:
+
+/usr/lib64/libcurl.so.4:
+
+/usr/include/gnu/stubs-64.h:
+
+/usr/include/inttypes.h:
+
+/usr/include/bits/fp-logb.h:
+
+/usr/include/linux/ioctl.h:
+
+/usr/include/math.h:
+
+/usr/include/sixel.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/wmmintrin.h:
+
+/usr/lib64/libnghttp3.so.9:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xsaveintrin.h:
+
+/usr/include/stdc-predef.h:
+
+/usr/lib64/libzip.so:
+
+/usr/include/endian.h:
+
+/usr/include/stdint.h:
+
+/usr/include/bits/wordsize.h:
+
 /usr/include/stdio.h:
+
+/usr/lib64/libjpeg.so.62:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/prfchiintrin.h:
+
+/usr/include/strings.h:
+
+/usr/include/sys/ioctl.h:
+
+/usr/include/sys/select.h:
+
+/usr/include/sys/ttydefaults.h:
+
+/usr/include/sys/types.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/immintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/popcntintrin.h:
+
+/usr/include/unistd.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmivlintrin.h:
+
+/usr/include/wchar.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512pfintrin.h:
+
+/usr/include/x86_64-pc-linux-gnu/SDL2/SDL_platform.h:
+
+/usr/lib64/libicuuc.so.78:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_position.h:
+
+/usr/include/SDL2/SDL_rwops.h:
+
+/usr/include/x86_64-pc-linux-gnu/SDL2/begin_code.h:
+
+/usr/include/x86_64-pc-linux-gnu/SDL2/close_code.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxfp16intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/amxint8intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx2intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx5124fmapsintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/prfchwintrin.h:
+
+/usr/include/bits/struct_mutex.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx5124vnniwintrin.h:
+
+/usr/include/asm/ioctls.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bitalgvlintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512dqintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bwintrin.h:
+
+/usr/include/SDL2/SDL_quit.h:
+
+/usr/include/SDL2/SDL_shape.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512fp16intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512ifmaintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmiintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vldqintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vlintrin.h:
+
+/usr/lib64/libc_nonshared.a:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vnniintrin.h:
+
+/usr/include/bits/fp-fast.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vp2intersectintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/bmiintrin.h:
+
+/usr/include/asm/bitsperlong.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vpopcntdqvlintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxintrin.h:
+
+/usr/include/bits/types/mbstate_t.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/gfniintrin.h:
+
+/usr/lib64/libXi.so.6:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/usermsrintrin.h:
+
+/usr/include/SDL2/SDL_mutex.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vpclmulqdqintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxvnniint8intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/bmi2intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cetintrin.h:
+
+/usr/include/bits/types/wint_t.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clflushoptintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clwbintrin.h:
+
+/usr/lib64/libmount.so.1:
+
+/usr/lib64/libfreetype.so.6:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h:
+
+/usr/include/SDL2/SDL_thread.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/clzerointrin.h:
+
+/usr/include/asm-generic/sockios.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/cmpccxaddintrin.h:
+
+/usr/lib64/libXdmcp.so.6:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/float.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/hresetintrin.h:
+
+/usr/lib64/libsixel.so:
+
+/usr/include/sys/cdefs.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/ia32intrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mmintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/movdirintrin.h:
+
+/usr/lib64/libsharpyuv.so.0:
+
+/usr/include/bits/libc-header-start.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pconfigintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sgxintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/shaintrin.h:
+
+/usr/lib64/libblkid.so.1:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sm4intrin.h:
+
+/usr/lib64/libcrypto.so.3:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/tsxldtrkintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/waitpkgintrin.h:
+
+/usr/lib64/libwebpdemux.so.2:
+
+/usr/lib64/libSDL2_image.so:
+
+/usr/include/SDL2/SDL_rect.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/xmmintrin.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/x86gprintrin.h:

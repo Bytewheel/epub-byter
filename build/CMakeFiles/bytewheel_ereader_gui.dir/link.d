@@ -6,6 +6,7 @@ bytewheel_ereader_gui: \
   CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o \
   libbytewheel_core.a \
   /usr/lib64/libSDL2_ttf.so \
+  /usr/lib64/libSDL2_image.so \
   /usr/lib64/libSDL2.so \
   /usr/lib64/libzip.so \
   /usr/lib64/libxml2.so \
@@ -31,6 +32,13 @@ bytewheel_ereader_gui: \
   /system/index/lib64/../lib64/crtn.o \
   /usr/lib64/libharfbuzz.so.0 \
   /usr/lib64/libfreetype.so.6 \
+  /usr/lib64/libavif.so.16 \
+  /usr/lib64/libjpeg.so.62 \
+  /usr/lib64/libjxl.so.0.11 \
+  /usr/lib64/libpng16.so.16 \
+  /usr/lib64/libtiff.so.6 \
+  /usr/lib64/libwebp.so.7 \
+  /usr/lib64/libwebpdemux.so.2 \
   /lib64/libm.so.6 \
   /usr/lib64/libX11.so.6 \
   /usr/lib64/libXext.so.6 \
@@ -53,16 +61,23 @@ bytewheel_ereader_gui: \
   /lib64/ld-linux-x86-64.so.2 \
   /usr/lib64/libglib-2.0.so.0 \
   /usr/lib64/libgraphite2.so.3 \
-  /usr/lib64/libpng16.so.16 \
+  /usr/lib64/libaom.so.3 \
+  /usr/lib64/libjxl_cms.so.0.11 \
+  /usr/lib64/libhwy.so.1 \
+  /usr/lib64/libbrotlidec.so.1 \
+  /usr/lib64/libbrotlienc.so.1 \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6 \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1 \
+  /usr/lib64/libsharpyuv.so.0 \
   /usr/lib64/libxcb.so.1 \
   /usr/lib64/libXrender.so.1 \
   /usr/lib64/libffi.so.8 \
   /usr/lib64/pulseaudio/libpulsecommon-17.0.so \
   /usr/lib64/libdbus-1.so.3 \
   /usr/lib64/libicudata.so.78 \
-  /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6 \
-  /usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1 \
   /usr/lib64/libpcre2-8.so.0 \
+  /usr/lib64/liblcms2.so.2 \
+  /usr/lib64/libbrotlicommon.so.1 \
   /usr/lib64/libXau.so.6 \
   /usr/lib64/libXdmcp.so.6 \
   /usr/lib64/libsndfile.so.1 \
@@ -88,6 +103,8 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o:
 libbytewheel_core.a:
 
 /usr/lib64/libSDL2_ttf.so:
+
+/usr/lib64/libSDL2_image.so:
 
 /usr/lib64/libSDL2.so:
 
@@ -139,6 +156,20 @@ libbytewheel_core.a:
 
 /usr/lib64/libfreetype.so.6:
 
+/usr/lib64/libavif.so.16:
+
+/usr/lib64/libjpeg.so.62:
+
+/usr/lib64/libjxl.so.0.11:
+
+/usr/lib64/libpng16.so.16:
+
+/usr/lib64/libtiff.so.6:
+
+/usr/lib64/libwebp.so.7:
+
+/usr/lib64/libwebpdemux.so.2:
+
 /lib64/libm.so.6:
 
 /usr/lib64/libX11.so.6:
@@ -183,7 +214,21 @@ libbytewheel_core.a:
 
 /usr/lib64/libgraphite2.so.3:
 
-/usr/lib64/libpng16.so.16:
+/usr/lib64/libaom.so.3:
+
+/usr/lib64/libjxl_cms.so.0.11:
+
+/usr/lib64/libhwy.so.1:
+
+/usr/lib64/libbrotlidec.so.1:
+
+/usr/lib64/libbrotlienc.so.1:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1:
+
+/usr/lib64/libsharpyuv.so.0:
 
 /usr/lib64/libxcb.so.1:
 
@@ -197,11 +242,11 @@ libbytewheel_core.a:
 
 /usr/lib64/libicudata.so.78:
 
-/usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/libgcc_s.so.1:
-
 /usr/lib64/libpcre2-8.so.0:
+
+/usr/lib64/liblcms2.so.2:
+
+/usr/lib64/libbrotlicommon.so.1:
 
 /usr/lib64/libXau.so.6:
 

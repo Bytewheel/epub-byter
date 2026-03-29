@@ -99,6 +99,9 @@ bytewheel_ereader: CMakeFiles/bytewheel_ereader.dir/compiler_depend.ts
 bytewheel_ereader: libbytewheel_core.a
 bytewheel_ereader: /usr/lib64/libzip.so
 bytewheel_ereader: /usr/lib64/libxml2.so
+bytewheel_ereader: /usr/lib64/libsixel.so
+bytewheel_ereader: /usr/lib64/libSDL2_image.so
+bytewheel_ereader: /usr/lib64/libSDL2.so
 bytewheel_ereader: CMakeFiles/bytewheel_ereader.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/burningserenity/Documents/ByteWheel/epub-byter/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking C executable bytewheel_ereader"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/bytewheel_ereader.dir/link.txt --verbose=$(VERBOSE)

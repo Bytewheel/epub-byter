@@ -91,6 +91,7 @@ CMakeFiles/bytewheel_ereader_gui.dir/src/ui_sdl.c.o
  /usr/include/SDL2/SDL_haptic.h
  /usr/include/SDL2/SDL_hidapi.h
  /usr/include/SDL2/SDL_hints.h
+ /usr/include/SDL2/SDL_image.h
  /usr/include/SDL2/SDL_joystick.h
  /usr/include/SDL2/SDL_keyboard.h
  /usr/include/SDL2/SDL_keycode.h
@@ -340,6 +341,7 @@ bytewheel_ereader_gui
  /usr/lib/gcc/x86_64-pc-linux-gnu/15/libstdc++.so.6
  /usr/lib64/libFLAC.so.14
  /usr/lib64/libSDL2.so
+ /usr/lib64/libSDL2_image.so
  /usr/lib64/libSDL2_ttf.so
  /usr/lib64/libX11.so.6
  /usr/lib64/libXau.so.6
@@ -350,8 +352,13 @@ bytewheel_ereader_gui
  /usr/lib64/libXi.so.6
  /usr/lib64/libXrandr.so.2
  /usr/lib64/libXrender.so.1
+ /usr/lib64/libaom.so.3
  /usr/lib64/libasound.so.2
  /usr/lib64/libasyncns.so.0
+ /usr/lib64/libavif.so.16
+ /usr/lib64/libbrotlicommon.so.1
+ /usr/lib64/libbrotlidec.so.1
+ /usr/lib64/libbrotlienc.so.1
  /usr/lib64/libbz2.so.1
  /usr/lib64/libc_nonshared.a
  /usr/lib64/libcrypto.so.3
@@ -362,8 +369,13 @@ bytewheel_ereader_gui
  /usr/lib64/libglib-2.0.so.0
  /usr/lib64/libgraphite2.so.3
  /usr/lib64/libharfbuzz.so.0
+ /usr/lib64/libhwy.so.1
  /usr/lib64/libicudata.so.78
  /usr/lib64/libicuuc.so.78
+ /usr/lib64/libjpeg.so.62
+ /usr/lib64/libjxl.so.0.11
+ /usr/lib64/libjxl_cms.so.0.11
+ /usr/lib64/liblcms2.so.2
  /usr/lib64/libmp3lame.so.0
  /usr/lib64/libmpg123.so.0
  /usr/lib64/libogg.so.0
@@ -372,12 +384,16 @@ bytewheel_ereader_gui
  /usr/lib64/libpipewire-0.3.so.0
  /usr/lib64/libpng16.so.16
  /usr/lib64/libpulse.so.0
+ /usr/lib64/libsharpyuv.so.0
  /usr/lib64/libsndfile.so.1
+ /usr/lib64/libtiff.so.6
  /usr/lib64/libvorbis.so.0
  /usr/lib64/libvorbisenc.so.2
  /usr/lib64/libwayland-client.so.0
  /usr/lib64/libwayland-cursor.so.0
  /usr/lib64/libwayland-egl.so.1
+ /usr/lib64/libwebp.so.7
+ /usr/lib64/libwebpdemux.so.2
  /usr/lib64/libxcb.so.1
  /usr/lib64/libxkbcommon.so.0
  /usr/lib64/libxml2.so
