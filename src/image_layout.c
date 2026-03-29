@@ -3,6 +3,10 @@
 #include <ctype.h>
 #include <string.h>
 
+static int is_word_char(char c) {
+    return isalnum((unsigned char)c) || c == '_';
+}
+
 static int contains_word_ci(const char *text, const char *word) {
     size_t i;
     size_t n;
@@ -14,11 +18,16 @@ static int contains_word_ci(const char *text, const char *word) {
     n = strlen(word);
     for (i = 0; text[i] != '\0'; ++i) {
         size_t j = 0;
+
+        if (i > 0 && is_word_char(text[i - 1])) {
+            continue;
+        }
+
         while (word[j] != '\0' && text[i + j] != '\0' &&
                tolower((unsigned char)text[i + j]) == tolower((unsigned char)word[j])) {
             j++;
         }
-        if (j == n) {
+        if (j == n && (text[i + j] == '\0' || !is_word_char(text[i + j]))) {
             return 1;
         }
     }
@@ -29,18 +38,18 @@ static int contains_word_ci(const char *text, const char *word) {
 ImageLayoutKind image_layout_detect_kind(const char *before_text,
                                          const char *after_text,
                                          const char *label_text) {
+    if (contains_word_ci(before_text, "figure") || contains_word_ci(after_text, "figure") ||
+        contains_word_ci(label_text, "figure") || contains_word_ci(before_text, "fig") ||
+        contains_word_ci(after_text, "fig") || contains_word_ci(label_text, "fig")) {
+        return IMAGE_LAYOUT_KIND_FIGURE;
+    }
+
     if (contains_word_ci(before_text, "tip") || contains_word_ci(after_text, "tip") ||
         contains_word_ci(label_text, "tip") || contains_word_ci(before_text, "warning") ||
         contains_word_ci(after_text, "warning") || contains_word_ci(label_text, "warning") ||
         contains_word_ci(before_text, "note") || contains_word_ci(after_text, "note") ||
         contains_word_ci(label_text, "note")) {
         return IMAGE_LAYOUT_KIND_TIP;
-    }
-
-    if (contains_word_ci(before_text, "figure") || contains_word_ci(after_text, "figure") ||
-        contains_word_ci(label_text, "figure") || contains_word_ci(before_text, "fig") ||
-        contains_word_ci(after_text, "fig") || contains_word_ci(label_text, "fig")) {
-        return IMAGE_LAYOUT_KIND_FIGURE;
     }
 
     return IMAGE_LAYOUT_KIND_DEFAULT;
@@ -78,27 +87,37 @@ int image_layout_plan(int src_width_px,
         max_rows = min_rows;
     }
 
-    if (kind == IMAGE_LAYOUT_KIND_DEFAULT && (src_width_px >= 520 || src_height_px >= 520)) {
+    if (kind == IMAGE_LAYOUT_KIND_DEFAULT && (src_width_px >= 380 || src_height_px >= 380)) {
         kind = IMAGE_LAYOUT_KIND_FIGURE;
     }
 
     if (kind == IMAGE_LAYOUT_KIND_TIP) {
+        int tip_max_rows = cell_height_px <= 18 ? 10 : 7;
+
         if (min_rows > 5) {
             min_rows = 5;
         }
-        if (max_rows > 9) {
-            max_rows = 9;
+        if (max_rows > tip_max_rows) {
+            max_rows = tip_max_rows;
         }
     } else if (kind == IMAGE_LAYOUT_KIND_FIGURE) {
-        if (min_rows < 7) {
-            min_rows = 7;
+        int figure_min_rows = cell_height_px <= 18 ? 9 : 6;
+        int figure_max_rows = cell_height_px <= 18 ? 18 : 11;
+
+        if (min_rows < figure_min_rows) {
+            min_rows = figure_min_rows;
         }
         if (max_rows < min_rows) {
             max_rows = min_rows;
         }
+        if (max_rows > figure_max_rows) {
+            max_rows = figure_max_rows;
+        }
     } else {
-        if (max_rows > 12) {
-            max_rows = 12;
+        int default_max_rows = cell_height_px <= 18 ? 15 : 9;
+
+        if (max_rows > default_max_rows) {
+            max_rows = default_max_rows;
         }
     }
 
@@ -107,16 +126,19 @@ int image_layout_plan(int src_width_px,
     scale = scale_w < scale_h ? scale_w : scale_h;
 
     if (kind == IMAGE_LAYOUT_KIND_TIP) {
-        if (scale > 1.25f) {
-            scale = 1.25f;
+        float tip_max_scale = cell_height_px <= 18 ? 1.36f : 1.20f;
+        if (scale > tip_max_scale) {
+            scale = tip_max_scale;
         }
     } else if (kind == IMAGE_LAYOUT_KIND_FIGURE) {
-        if (scale > 1.55f) {
-            scale = 1.55f;
+        float figure_max_scale = cell_height_px <= 18 ? 1.78f : 1.50f;
+        if (scale > figure_max_scale) {
+            scale = figure_max_scale;
         }
     } else {
-        if (scale > 1.45f) {
-            scale = 1.45f;
+        float default_max_scale = cell_height_px <= 18 ? 1.64f : 1.38f;
+        if (scale > default_max_scale) {
+            scale = default_max_scale;
         }
     }
 

@@ -102,6 +102,30 @@ CMakeFiles/bytewheel_core.dir/src/epub.c.o: /home/burningserenity/Documents/Byte
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h \
   /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
 
+CMakeFiles/bytewheel_core.dir/src/image_layout.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.c \
+  /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
+  /usr/include/bits/endian.h \
+  /usr/include/bits/endianness.h \
+  /usr/include/bits/libc-header-start.h \
+  /usr/include/bits/long-double.h \
+  /usr/include/bits/time64.h \
+  /usr/include/bits/timesize.h \
+  /usr/include/bits/types.h \
+  /usr/include/bits/types/__locale_t.h \
+  /usr/include/bits/types/locale_t.h \
+  /usr/include/bits/typesizes.h \
+  /usr/include/bits/wordsize.h \
+  /usr/include/ctype.h \
+  /usr/include/features-time64.h \
+  /usr/include/features.h \
+  /usr/include/gnu/stubs-64.h \
+  /usr/include/gnu/stubs.h \
+  /usr/include/stdc-predef.h \
+  /usr/include/string.h \
+  /usr/include/strings.h \
+  /usr/include/sys/cdefs.h \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stddef.h
+
 CMakeFiles/bytewheel_core.dir/src/library.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
   /usr/include/alloca.h \
@@ -404,6 +428,10 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 
 /usr/include/sys/ioctl.h:
 
+/usr/include/linux/sockios.h:
+
+/usr/include/linux/ioctl.h:
+
 /usr/include/endian.h:
 
 /usr/include/bits/types/cookie_io_functions_t.h:
@@ -450,13 +478,15 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 
 /usr/include/bits/getopt_core.h:
 
-/usr/include/bits/floatn.h:
-
 /usr/include/bits/pthreadtypes.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.c:
 
 /usr/include/bits/long-double.h:
+
+/usr/include/bits/floatn.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.c:
 
 /usr/include/bits/types/__fpos64_t.h:
 
@@ -498,10 +528,6 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 
 /usr/include/bits/waitflags.h:
 
-/usr/include/bits/struct_rwlock.h:
-
-/usr/include/bits/types/struct_itimerspec.h:
-
 /usr/include/sys/types.h:
 
 /usr/include/bits/types/__sigset_t.h:
@@ -539,8 +565,6 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 /usr/include/bits/posix1_lim.h:
 
 /usr/include/bits/ioctl-types.h:
-
-/usr/include/linux/sockios.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/stdarg.h:
 
@@ -606,6 +630,12 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 
 /usr/include/time.h:
 
+/usr/include/bits/struct_rwlock.h:
+
+/usr/include/bits/types/struct_itimerspec.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h:
+
 /usr/include/zip.h:
 
 /usr/include/zipconf.h:
@@ -657,5 +687,3 @@ CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o: /home/burningserenity/Docu
 /usr/include/bits/ioctls.h:
 
 /usr/include/bits/unistd_ext.h:
-
-/usr/include/linux/ioctl.h:

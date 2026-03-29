@@ -3,6 +3,7 @@
 
 CMakeFiles/bytewheel_ereader.dir/src/main.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/main.c \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
+  /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
@@ -604,6 +605,10 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/include/asm-generic/bitsperlong.h:
 
+/usr/include/alloca.h:
+
+/usr/include/SDL2/SDL_image.h:
+
 /usr/include/SDL2/SDL_joystick.h:
 
 /usr/lib64/libbrotlicommon.so.1:
@@ -616,9 +621,9 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/rdseedintrin.h:
 
-/usr/include/SDL2/SDL_keyboard.h:
-
 /usr/include/SDL2/SDL_clipboard.h:
+
+/usr/include/SDL2/SDL_keyboard.h:
 
 /usr/include/bits/types.h:
 
@@ -658,10 +663,6 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/include/SDL2/SDL_events.h:
 
-/usr/include/SDL2/SDL_image.h:
-
-/usr/include/alloca.h:
-
 /usr/include/asm-generic/ioctl.h:
 
 /usr/include/bits/types/time_t.h:
@@ -676,15 +677,15 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/vaesintrin.h:
 
+/usr/include/SDL2/SDL_config.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2vlintrin.h:
+
 /usr/include/asm-generic/ioctls.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avxifmaintrin.h:
 
 /usr/include/SDL2/SDL_error.h:
-
-/usr/include/SDL2/SDL_config.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vbmi2vlintrin.h:
 
 /usr/include/SDL2/SDL_misc.h:
 
@@ -719,18 +720,6 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 /usr/include/SDL2/SDL_video.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512bf16vlintrin.h:
-
-/usr/lib64/libmpg123.so.0:
-
-/usr/include/bits/waitflags.h:
-
-/usr/lib64/libaom.so.3:
-
-/usr/include/SDL2/SDL_gesture.h:
-
-/usr/include/ctype.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512erintrin.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
 
@@ -842,6 +831,18 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/fmaintrin.h:
 
+/usr/lib64/libmpg123.so.0:
+
+/usr/include/bits/waitflags.h:
+
+/usr/lib64/libaom.so.3:
+
+/usr/include/SDL2/SDL_gesture.h:
+
+/usr/include/ctype.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512erintrin.h:
+
 /usr/lib64/libX11.so.6:
 
 /usr/include/bits/stdint-least.h:
@@ -895,6 +896,8 @@ CMakeFiles/bytewheel_ereader.dir/src/main.c.o:
 /usr/include/sys/select.h:
 
 /usr/include/sys/ttydefaults.h:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h:
 
 /usr/include/sys/types.h:
 

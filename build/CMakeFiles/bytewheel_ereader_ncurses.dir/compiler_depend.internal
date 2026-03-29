@@ -67,6 +67,7 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h
+ /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h
  /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h

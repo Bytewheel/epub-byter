@@ -1786,8 +1786,8 @@ static void render_reader(GuiState *st) {
                                                       after_text,
                                                       img->label[0] != '\0' ? img->label : img->path);
                 if (kind_probe == IMAGE_LAYOUT_KIND_FIGURE) {
-                    if (inline_max_w > (content_w * 4) / 5) {
-                        inline_max_w = (content_w * 4) / 5;
+                    if (inline_max_w > (content_w * 17) / 20) {
+                        inline_max_w = (content_w * 17) / 20;
                     }
                 } else {
                     if (inline_max_w > (content_w * 7) / 10) {
@@ -1827,7 +1827,20 @@ static void render_reader(GuiState *st) {
                 kind = image_layout_detect_kind(before_text,
                                                 after_text,
                                                 img->label[0] != '\0' ? img->label : img->path);
-                padding_px = kind == IMAGE_LAYOUT_KIND_FIGURE ? 2 : 6;
+                padding_px = kind == IMAGE_LAYOUT_KIND_FIGURE ? 1 : 6;
+                if (kind == IMAGE_LAYOUT_KIND_FIGURE && scaled_w > 0) {
+                    int cap_w = (content_w * 4) / 5;
+                    float ratio = scaled_h > 0 ? (float)scaled_h / (float)scaled_w : 0.0f;
+                    if (cap_w > remaining_w) {
+                        cap_w = remaining_w;
+                    }
+                    if (scaled_w > cap_w) {
+                        scaled_w = cap_w;
+                        if (ratio > 0.0f) {
+                            scaled_h = (int)((float)scaled_w * ratio + 0.5f);
+                        }
+                    }
+                }
 
                 img_box.x = line_x;
                 img_box.y = line_y;
@@ -1849,6 +1862,12 @@ static void render_reader(GuiState *st) {
                     img_box.w = 120;
                 }
                 img_box.h = image_box_h;
+                if (kind == IMAGE_LAYOUT_KIND_FIGURE && scaled_h > 0) {
+                    int desired_h = scaled_h + 2;
+                    if (desired_h > img_box.h) {
+                        img_box.h = desired_h;
+                    }
+                }
 
                 if (line_y + image_box_h > page.y + page.h - 12) {
                     epub_free_bytes(bytes);
@@ -1863,7 +1882,7 @@ static void render_reader(GuiState *st) {
                     }
                     rounded_box(st->renderer,
                                 img_box,
-                                kind == IMAGE_LAYOUT_KIND_FIGURE ? 4 : 6,
+                                kind == IMAGE_LAYOUT_KIND_FIGURE ? 2 : 6,
                                 image_bg,
                                 st->theme.panel_border,
                                 1);
@@ -1886,7 +1905,7 @@ static void render_reader(GuiState *st) {
 
                     SDL_QueryTexture(texture, NULL, NULL, &tw, &th);
                     if (tw > 0 && th > 0) {
-                        int inner_pad = kind == IMAGE_LAYOUT_KIND_FIGURE ? 2 : 4;
+                        int inner_pad = kind == IMAGE_LAYOUT_KIND_FIGURE ? 1 : 4;
 
                         image_scale = (float)(img_box.w - inner_pad) / (float)tw;
                         if (((float)(img_box.h - inner_pad) / (float)th) < image_scale) {
@@ -3065,6 +3084,182 @@ static void handle_link_picker_mouse(GuiState *st, const SDL_Event *e) {
     set_status(st, "Opened link target");
 }
 
+static int library_row_at(const GuiState *st, int x, int y) {
+    int row_h = 60;
+    int top = 112;
+    int left = 34;
+    int width = st->win_w - 430;
+    int visible_rows;
+    int local;
+    int idx;
+
+    if (st == NULL) {
+        return -1;
+    }
+
+    if (x < left || x >= left + width || y < top) {
+        return -1;
+    }
+
+    visible_rows = (st->win_h - 190) / row_h;
+    if (visible_rows < 1) {
+        visible_rows = 1;
+    }
+
+    local = (y - top) / row_h;
+    if (local < 0 || local >= visible_rows) {
+        return -1;
+    }
+
+    idx = st->list_scroll + local;
+    if (idx < 0 || (size_t)idx >= st->lib->count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static int picker_row_at(const GuiState *st, int x, int y) {
+    int row_h = 44;
+    int top = 132;
+    int left = 32;
+    int width = st->win_w - 64;
+    int visible;
+    int local;
+    int idx;
+
+    if (st == NULL) {
+        return -1;
+    }
+    if (x < left || x >= left + width || y < top) {
+        return -1;
+    }
+
+    visible = (st->win_h - 206) / row_h;
+    if (visible < 1) {
+        visible = 1;
+    }
+
+    local = (y - top) / row_h;
+    if (local < 0 || local >= visible) {
+        return -1;
+    }
+
+    idx = st->picker_scroll + local;
+    if (idx < 0 || (size_t)idx >= st->picker_count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static int image_picker_row_at(const GuiState *st, int x, int y) {
+    int row_h = 44;
+    int top = 132;
+    int left = 32;
+    int width = st->win_w - 64;
+    int visible;
+    int local;
+    int idx;
+
+    if (st == NULL) {
+        return -1;
+    }
+    if (x < left || x >= left + width || y < top) {
+        return -1;
+    }
+
+    visible = (st->win_h - 206) / row_h;
+    if (visible < 1) {
+        visible = 1;
+    }
+
+    local = (y - top) / row_h;
+    if (local < 0 || local >= visible) {
+        return -1;
+    }
+
+    idx = st->image_scroll + local;
+    if (idx < 0 || (size_t)idx >= st->image_count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static void handle_library_mouse(GuiState *st, const SDL_Event *e) {
+    int idx;
+
+    if (st == NULL || e == NULL || e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) {
+        return;
+    }
+
+    idx = library_row_at(st, e->button.x, e->button.y);
+    if (idx < 0) {
+        return;
+    }
+
+    st->selected = idx;
+    if (e->button.clicks >= 2) {
+        open_selected_book(st);
+    }
+}
+
+static void handle_file_picker_mouse(GuiState *st, const SDL_Event *e) {
+    int idx;
+
+    if (st == NULL || e == NULL || e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) {
+        return;
+    }
+
+    idx = picker_row_at(st, e->button.x, e->button.y);
+    if (idx < 0) {
+        return;
+    }
+
+    st->picker_selected = idx;
+    if (e->button.clicks >= 2) {
+        picker_select_current(st);
+    }
+}
+
+static void handle_image_picker_mouse(GuiState *st, const SDL_Event *e) {
+    int idx;
+
+    if (st == NULL || e == NULL || e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) {
+        return;
+    }
+
+    idx = image_picker_row_at(st, e->button.x, e->button.y);
+    if (idx < 0) {
+        return;
+    }
+
+    st->image_selected = idx;
+    if (e->button.clicks >= 2) {
+        (void)open_image_view(st, st->image_selected);
+    }
+}
+
+static void handle_reader_mouse(GuiState *st, const SDL_Event *e, int *running) {
+    if (st == NULL || e == NULL || e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) {
+        return;
+    }
+
+    if (e->button.y < 92) {
+        if (e->button.x < st->win_w / 2) {
+            handle_reader_key(st, SDLK_LEFT, running);
+        } else {
+            handle_reader_key(st, SDLK_RIGHT, running);
+        }
+        return;
+    }
+
+    if (e->button.clicks >= 2) {
+        handle_reader_key(st, SDLK_v, running);
+    }
+}
+
 static int load_fonts(GuiState *st, const char *override_path) {
     const char *candidates[] = {
         "/usr/share/fonts/liberation-fonts/LiberationSans-Regular.ttf",
@@ -3258,16 +3453,26 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
                     handle_reader_key(&st, e.key.keysym.sym, &running);
                 } else if (st.screen == GUI_FILE_PICKER) {
                     handle_file_picker_key(&st, e.key.keysym.sym, &running);
-            } else if (st.screen == GUI_LINK_PICKER) {
-                handle_link_picker_key(&st, e.key.keysym.sym, &running);
-            } else if (st.screen == GUI_IMAGE_PICKER) {
-                handle_image_picker_key(&st, e.key.keysym.sym, &running);
-            } else if (st.screen == GUI_IMAGE_VIEW) {
-                handle_image_view_key(&st, e.key.keysym.sym, &running);
+                } else if (st.screen == GUI_LINK_PICKER) {
+                    handle_link_picker_key(&st, e.key.keysym.sym, &running);
+                } else if (st.screen == GUI_IMAGE_PICKER) {
+                    handle_image_picker_key(&st, e.key.keysym.sym, &running);
+                } else if (st.screen == GUI_IMAGE_VIEW) {
+                    handle_image_view_key(&st, e.key.keysym.sym, &running);
+                }
+            } else if (e.type == SDL_MOUSEBUTTONDOWN) {
+                if (st.screen == GUI_LIBRARY) {
+                    handle_library_mouse(&st, &e);
+                } else if (st.screen == GUI_FILE_PICKER) {
+                    handle_file_picker_mouse(&st, &e);
+                } else if (st.screen == GUI_LINK_PICKER) {
+                    handle_link_picker_mouse(&st, &e);
+                } else if (st.screen == GUI_IMAGE_PICKER) {
+                    handle_image_picker_mouse(&st, &e);
+                } else if (st.screen == GUI_READER) {
+                    handle_reader_mouse(&st, &e, &running);
+                }
             }
-        } else if (st.screen == GUI_LINK_PICKER && e.type == SDL_MOUSEBUTTONDOWN) {
-            handle_link_picker_mouse(&st, &e);
-        }
         }
 
         clear_status_if_expired(&st);

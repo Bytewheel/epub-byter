@@ -836,17 +836,7 @@ static void draw_reader_text_line(int y, int cols, const char *line_text) {
 }
 
 static int extra_spacing_for_line(const char *line_text) {
-    int heading_level;
-
-    if (line_text == NULL || line_text[0] == '\0') {
-        return 0;
-    }
-
-    heading_level = heading_level_from_line(line_text);
-    if (heading_level == 1) {
-        return 1;
-    }
-
+    (void)line_text;
     return 0;
 }
 
@@ -1215,7 +1205,7 @@ static void reader_view_dims(int rows,
     size_t lines;
     size_t width;
 
-    lines = rows > 5 ? (size_t)(rows - 5) : 1;
+    lines = rows > 4 ? (size_t)(rows - 4) : 1;
     width = cols > 1 ? (size_t)(cols - 1) : 1;
 
     if (lines < 1) {
@@ -1299,6 +1289,7 @@ static int render_reader_page(NcursesState *st) {
 
     getmaxyx(stdscr, rows, cols);
     erase();
+    clear();
 
     if (!st->has_runtime) {
         mvprintw(0, 0, "No active book");
@@ -1379,12 +1370,15 @@ static int render_reader_page(NcursesState *st) {
              page_idx + 1,
              page_count);
 #endif
+    clrtoeol();
     mvprintw(1,
              0,
              "Left/Right: page  Up/Down: chapter  l: links  v: images  t: TOC  i: index");
+    clrtoeol();
     mvprintw(2,
              0,
              "b: bookmark  j: jump mark  m: list marks  Esc: back  q: quit");
+    clrtoeol();
 
     y = 4;
     for (i = 0; i < layout.line_count && y < rows - 1; ++i) {
@@ -1786,6 +1780,106 @@ static void render_image_picker(NcursesState *st) {
     refresh();
 }
 
+static int ncurses_reader_image_picker_row_at(const NcursesState *st, int click_row) {
+    int rows;
+    int cols;
+    int list_rows;
+    int local;
+    int idx;
+
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    getmaxyx(stdscr, rows, cols);
+    (void)cols;
+    list_rows = rows - 4;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    if (click_row < 3 || click_row >= 3 + list_rows) {
+        return -1;
+    }
+
+    local = click_row - 3;
+    idx = st->image_scroll + local;
+    if (idx < 0 || (size_t)idx >= st->image_count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static int ncurses_reader_link_picker_row_at(const NcursesState *st, int click_row) {
+    int rows;
+    int cols;
+    int list_rows;
+    int local;
+    int idx;
+
+    if (st == NULL || !st->has_runtime) {
+        return -1;
+    }
+
+    getmaxyx(stdscr, rows, cols);
+    (void)cols;
+    list_rows = rows - 4;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    if (click_row < 3 || click_row >= 3 + list_rows) {
+        return -1;
+    }
+
+    local = click_row - 3;
+    idx = st->link_scroll + local;
+    if (idx < 0 || (size_t)idx >= st->link_count) {
+        return -1;
+    }
+
+    return idx;
+}
+
+static int ncurses_library_row_at(const NcursesState *st, int click_row) {
+    int rows;
+    int cols;
+    int list_rows;
+    int local;
+    int start;
+    int idx;
+
+    if (st == NULL || st->lib == NULL) {
+        return -1;
+    }
+
+    getmaxyx(stdscr, rows, cols);
+    (void)cols;
+    list_rows = rows - 4;
+    if (list_rows < 1) {
+        list_rows = 1;
+    }
+
+    if (st->selected >= list_rows) {
+        start = st->selected - list_rows + 1;
+    } else {
+        start = 0;
+    }
+
+    if (click_row < 3 || click_row >= 3 + list_rows) {
+        return -1;
+    }
+
+    local = click_row - 3;
+    idx = start + local;
+    if (idx < 0 || (size_t)idx >= st->lib->count) {
+        return -1;
+    }
+
+    return idx;
+}
+
 static void refresh_chapter_images(NcursesState *st) {
     size_t count = 0;
 
@@ -1998,6 +2092,36 @@ static void handle_library_input(NcursesState *st, int ch, int *running) {
         set_status(st, "Opened book");
         return;
     }
+
+    if (ch == KEY_MOUSE) {
+        MEVENT ev;
+        int idx;
+        if (getmouse(&ev) != OK) {
+            return;
+        }
+        if ((ev.bstate & BUTTON1_CLICKED) == 0 && (ev.bstate & BUTTON1_DOUBLE_CLICKED) == 0) {
+            return;
+        }
+
+        idx = ncurses_library_row_at(st, ev.y);
+        if (idx < 0) {
+            return;
+        }
+
+        st->selected = idx;
+        if ((ev.bstate & BUTTON1_DOUBLE_CLICKED) != 0) {
+            if (reader_runtime_open(st->lib, st->lib->books[st->selected].id, &st->runtime) != 0) {
+                set_status(st, "Failed to open selected book");
+                st->has_runtime = 0;
+                return;
+            }
+            st->has_runtime = 1;
+            st->mode = SCREEN_READER;
+            refresh_chapter_images(st);
+            set_status(st, "Opened book");
+        }
+        return;
+    }
 }
 
 static void handle_global_quit(NcursesState *st, int ch, int *running) {
@@ -2018,10 +2142,16 @@ static void handle_global_quit(NcursesState *st, int ch, int *running) {
 }
 
 static void handle_reader_input(NcursesState *st, int ch) {
+    int rows;
+    int cols;
+
     if (!st->has_runtime) {
         st->mode = SCREEN_LIBRARY;
         return;
     }
+
+    getmaxyx(stdscr, rows, cols);
+    (void)rows;
 
     if (ch == KEY_DOWN) {
         size_t chapter = st->runtime.pos.chapter + 1;
@@ -2062,6 +2192,13 @@ static void handle_reader_input(NcursesState *st, int ch) {
         reader_view_dims(rows, cols, &max_lines, &max_cols);
 
         if (ch == 'q' || ch == 'Q') {
+            return;
+        }
+
+        if (ch == 10 || ch == KEY_ENTER) {
+            if (open_image_picker(st) <= 0) {
+                set_status(st, "No images in this chapter");
+            }
             return;
         }
 
@@ -2142,6 +2279,25 @@ static void handle_reader_input(NcursesState *st, int ch) {
 
     if (ch == 'i' || ch == 'I') {
         open_toc_or_index(st, "index");
+        return;
+    }
+
+    if (ch == KEY_MOUSE) {
+        MEVENT ev;
+        if (getmouse(&ev) == OK && (ev.bstate & BUTTON1_CLICKED) != 0) {
+            if (ev.y == 0 || ev.y == 1 || ev.y == 2) {
+                if (ev.x >= 0 && ev.x < cols / 2) {
+                    int fake_left = KEY_LEFT;
+                    handle_reader_input(st, fake_left);
+                } else {
+                    int fake_right = KEY_RIGHT;
+                    handle_reader_input(st, fake_right);
+                }
+            } else if (ev.y >= 4 && ev.y < rows - 1) {
+                int fake_v = 'v';
+                handle_reader_input(st, fake_v);
+            }
+        }
         return;
     }
 
@@ -2270,6 +2426,43 @@ static void handle_file_picker_input(NcursesState *st, int ch) {
         picker_select_entry(st, st->picker_selected);
         return;
     }
+
+    if (ch == KEY_MOUSE) {
+        MEVENT ev;
+        int rows;
+        int cols;
+        int list_rows;
+        int idx;
+
+        if (getmouse(&ev) != OK) {
+            return;
+        }
+        if ((ev.bstate & BUTTON1_CLICKED) == 0 && (ev.bstate & BUTTON1_DOUBLE_CLICKED) == 0) {
+            return;
+        }
+
+        getmaxyx(stdscr, rows, cols);
+        (void)cols;
+        list_rows = rows - 6;
+        if (list_rows < 1) {
+            list_rows = 1;
+        }
+
+        if (ev.y < 5 || ev.y >= 5 + list_rows) {
+            return;
+        }
+
+        idx = st->picker_scroll + (ev.y - 5);
+        if (idx < 0 || (size_t)idx >= st->picker_count) {
+            return;
+        }
+
+        st->picker_selected = idx;
+        if ((ev.bstate & BUTTON1_DOUBLE_CLICKED) != 0) {
+            picker_select_entry(st, st->picker_selected);
+        }
+        return;
+    }
 }
 
 static void handle_link_picker_input(NcursesState *st, int ch) {
@@ -2321,6 +2514,39 @@ static void handle_link_picker_input(NcursesState *st, int ch) {
         st->mode = SCREEN_READER;
         refresh_chapter_images(st);
         set_status(st, "Opened link target");
+        return;
+    }
+
+    if (ch == KEY_MOUSE) {
+        MEVENT ev;
+        int idx;
+        if (getmouse(&ev) != OK) {
+            return;
+        }
+        if ((ev.bstate & BUTTON1_CLICKED) == 0 && (ev.bstate & BUTTON1_DOUBLE_CLICKED) == 0) {
+            return;
+        }
+
+        idx = ncurses_reader_link_picker_row_at(st, ev.y);
+        if (idx < 0) {
+            return;
+        }
+
+        st->link_selected = idx;
+        if ((ev.bstate & BUTTON1_DOUBLE_CLICKED) != 0) {
+            if (reader_runtime_open_link(st->lib,
+                                         &st->runtime,
+                                         st->link_source_chapter,
+                                         st->link_entries[st->link_selected].href) != 0) {
+                set_status(st, "Failed to open link");
+                return;
+            }
+
+            st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
+            st->mode = SCREEN_READER;
+            refresh_chapter_images(st);
+            set_status(st, "Opened link target");
+        }
         return;
     }
 }
@@ -2400,6 +2626,29 @@ static void handle_image_picker_input(NcursesState *st, int ch) {
 #endif
         return;
     }
+
+    if (ch == KEY_MOUSE) {
+        MEVENT ev;
+        int idx;
+        if (getmouse(&ev) != OK) {
+            return;
+        }
+        if ((ev.bstate & BUTTON1_CLICKED) == 0 && (ev.bstate & BUTTON1_DOUBLE_CLICKED) == 0) {
+            return;
+        }
+
+        idx = ncurses_reader_image_picker_row_at(st, ev.y);
+        if (idx < 0) {
+            return;
+        }
+
+        st->image_selected = idx;
+        if ((ev.bstate & BUTTON1_DOUBLE_CLICKED) != 0) {
+            int fake_enter = 10;
+            handle_image_picker_input(st, fake_enter);
+        }
+        return;
+    }
 }
 
 static void init_sixel_settings(NcursesState *st) {
@@ -2448,6 +2697,8 @@ int ui_ncurses_run(Library *lib) {
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
+    mousemask(BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED, NULL);
+    mouseinterval(150);
     timeout(-1);
 
     while (running) {

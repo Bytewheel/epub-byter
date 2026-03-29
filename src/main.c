@@ -651,6 +651,60 @@ static int cli_show_images(const CliImageCache *cache) {
     return 0;
 }
 
+static int cli_show_image_fullscreen(const ReaderRuntime *runtime,
+                                     const EpubImage *img,
+                                     size_t term_rows,
+                                     size_t term_cols) {
+#if !defined(BYTEWHEEL_ENABLE_SIXEL)
+    (void)runtime;
+    (void)img;
+    (void)term_rows;
+    (void)term_cols;
+    printf("Image viewing requires SIXEL build support.\n");
+    return -1;
+#else
+    unsigned char *data = NULL;
+    size_t data_size = 0;
+    int render_w;
+    int render_h;
+    char wait_buf[32];
+
+    if (runtime == NULL || img == NULL) {
+        return -1;
+    }
+
+    if (reader_runtime_read_image_bytes(runtime, img->path, &data, &data_size) != 0 || data == NULL || data_size == 0) {
+        epub_free_bytes(data);
+        printf("Failed to load selected image bytes.\n");
+        return -1;
+    }
+
+    render_w = (int)((term_cols > 8 ? term_cols - 2 : term_cols) * 8);
+    render_h = (int)((term_rows > 6 ? term_rows - 4 : term_rows) * 16);
+
+    (void)estimate_cli_image_layout(data,
+                                    data_size,
+                                    term_rows,
+                                    term_cols,
+                                    "[IMG:1] figure",
+                                    img,
+                                    &render_w,
+                                    &render_h);
+
+    printf("\x1b[2J\x1b[H");
+    printf("Image: %s\n", img->label[0] != '\0' ? img->label : img->path);
+    printf("Press Enter to return...\n\n");
+
+    if (sixel_draw_image_bytes(data, data_size, render_w, render_h) != 0) {
+        printf("[Image render failed]\n");
+    }
+
+    epub_free_bytes(data);
+    (void)fgets(wait_buf, sizeof(wait_buf), stdin);
+    return 0;
+#endif
+}
+
 static int cli_render_inline_images(const ReaderRuntime *runtime,
                                     const char *marker,
                                     const CliImageCache *cache,
@@ -1100,6 +1154,49 @@ static int cli_scrollback_mode(const CliScrollback *sb, size_t visible_lines) {
     return 0;
 }
 
+static int cli_image_picker_and_view(const ReaderRuntime *runtime,
+                                     const CliImageCache *cache,
+                                     size_t term_rows,
+                                     size_t term_cols) {
+    char input[64];
+
+    if (runtime == NULL || cache == NULL) {
+        return -1;
+    }
+
+    if (cache->count == 0) {
+        printf("No images in this chapter.\n");
+        return 0;
+    }
+
+    (void)cli_show_images(cache);
+    printf("Enter image number to view larger/fullscreen (Enter to cancel): ");
+    if (fgets(input, sizeof(input), stdin) == NULL) {
+        printf("\n");
+        return 0;
+    }
+
+    trim_right(input);
+    if (input[0] == '\0') {
+        return 0;
+    }
+
+    if (!is_integer_string(input)) {
+        printf("Invalid image number.\n");
+        return 0;
+    }
+
+    {
+        unsigned long n = strtoul(input, NULL, 10);
+        if (n < 1 || n > cache->count) {
+            printf("Image number out of range (1-%zu).\n", cache->count);
+            return 0;
+        }
+
+        return cli_show_image_fullscreen(runtime, &cache->entries[n - 1], term_rows, term_cols);
+    }
+}
+
 static int cmd_is(const char *cmd,
                   const char *a,
                   const char *b,
@@ -1420,9 +1517,24 @@ cleanup:
     return rc;
 }
 
+static int show_scrollback_quick(const CliScrollback *scrollback) {
+    size_t lines;
+    size_t cols;
+
+    if (scrollback == NULL || scrollback->count == 0) {
+        printf("No scrollback captured yet.\n");
+        return 0;
+    }
+
+    cli_page_dims(&lines, &cols);
+    (void)cols;
+    return cli_scrollback_mode(scrollback, lines);
+}
+
 static void print_reader_help(void) {
     printf("Reader commands:\n");
     printf("  show|s              Show current page\n");
+    printf("  more|z              Quick view captured scrollback\n");
     printf("  next|n|f            Next page (or chapter)\n");
     printf("  prev|p              Previous page (or chapter)\n");
     printf("  goto|g <chapter>    Jump to chapter number\n");
@@ -1434,8 +1546,9 @@ static void print_reader_help(void) {
     printf("  toc|t               Jump to table of contents\n");
     printf("  index|ix            Jump to index chapter\n");
     printf("  links|ln            Open hyperlink picker\n");
-    printf("  images|img          List images in current chapter\n");
+    printf("  images|img          List images; pick one for larger view\n");
     printf("  scroll|sc           Browse captured page scrollback\n");
+    printf("  mouse|ms            Show mouse-support status\n");
 #if defined(BYTEWHEEL_ENABLE_SIXEL)
     printf("                      (images render inline with SIXEL)\n");
 #else
@@ -1534,11 +1647,22 @@ static int reader_session(Library *lib, const char *book_id) {
             continue;
         }
 
+        if (cmd_is(cmd, "more", "z", NULL, NULL)) {
+            (void)show_scrollback_quick(&scrollback);
+            continue;
+        }
+
         if (cmd_is(cmd, "scroll", "sc", NULL, NULL)) {
             size_t lines = 0;
             size_t cols = 0;
             cli_page_dims(&lines, &cols);
             (void)cli_scrollback_mode(&scrollback, lines);
+            continue;
+        }
+
+        if (cmd_is(cmd, "mouse", "ms", NULL, NULL)) {
+            printf("Mouse support is not available in this non-curses CLI mode.\n");
+            printf("Use command aliases for quick actions: 'z' (scrollback), 'img' (image viewer), number for link.\n");
             continue;
         }
 
@@ -1798,10 +1922,16 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "images", "img", NULL, NULL)) {
+            size_t term_rows = 0;
+            size_t term_cols = 0;
+
             if (cli_refresh_images(&runtime, &image_cache) != 0) {
                 printf("Failed to collect images from current chapter.\n");
             } else {
-                cli_show_images(&image_cache);
+                cli_page_dims(&term_rows, &term_cols);
+                term_rows += 8;
+                term_cols += 2;
+                (void)cli_image_picker_and_view(&runtime, &image_cache, term_rows, term_cols);
             }
             continue;
         }

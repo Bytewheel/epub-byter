@@ -65,6 +65,7 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o: /home/burningsere
 
 CMakeFiles/bytewheel_ereader_ncurses.dir/src/ui_ncurses.c.o: /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.c \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h \
+  /home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/library_actions.h \
   /home/burningserenity/Documents/ByteWheel/epub-byter/src/pagination.h \
@@ -597,6 +598,8 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sm3intrin.h:
 
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/shaintrin.h:
+
 /usr/include/bits/errno.h:
 
 /usr/include/bits/confname.h:
@@ -693,6 +696,10 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 
 /usr/include/stdlib.h:
 
+/usr/lib64/libjxl_cms.so.0.11:
+
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
+
 /usr/lib64/libgdk_pixbuf-2.0.so.0:
 
 /usr/include/SDL2/SDL.h:
@@ -700,14 +707,6 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512cdintrin.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/ui_ncurses.h:
-
-/usr/lib64/libjxl_cms.so.0.11:
-
-/home/burningserenity/Documents/ByteWheel/epub-byter/src/reader_runtime.h:
-
-/usr/include/bits/flt-eval-method.h:
-
-/usr/include/bits/types/FILE.h:
 
 /home/burningserenity/Documents/ByteWheel/epub-byter/src/epub.h:
 
@@ -726,6 +725,14 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 /usr/lib64/libwayland-egl.so.1:
 
 /usr/include/SDL2/SDL_messagebox.h:
+
+/usr/include/bits/struct_rwlock.h:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h:
+
+/usr/include/bits/types/FILE.h:
+
+/usr/include/bits/flt-eval-method.h:
 
 /usr/include/bits/types/__locale_t.h:
 
@@ -863,6 +870,8 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 
 /usr/include/bits/pthreadtypes.h:
 
+/home/burningserenity/Documents/ByteWheel/epub-byter/src/image_layout.h:
+
 /usr/include/sys/types.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/smmintrin.h:
@@ -960,10 +969,6 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 /usr/include/bits/types/struct_timeval.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/avx512vnnivlintrin.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/mwaitintrin.h:
-
-/usr/include/bits/struct_rwlock.h:
 
 /usr/include/SDL2/SDL_endian.h:
 
@@ -1184,5 +1189,3 @@ CMakeFiles/bytewheel_ereader_ncurses.dir/src/main_ncurses.c.o:
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/pconfigintrin.h:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/14/include/sgxintrin.h:
-
-/usr/lib/gcc/x86_64-pc-linux-gnu/14/include/shaintrin.h:
