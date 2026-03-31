@@ -1327,27 +1327,30 @@ static void try_push_reader_link_hit(GuiState *st,
                                      int line_h,
                                      int layout_line_idx,
                                      int content_h,
-                                     int *used_links) {
+                                     size_t line_link_idx) {
     size_t link_idx = 0;
     int found = 0;
     int text_w;
     int hit_x;
     size_t page_i;
 
-    if (st == NULL || line_text == NULL || line_text[0] == '\0' || used_links == NULL || max_w <= 0 ||
-        line_h <= 0 || st->link_count == 0 || layout_line_idx < 0 || content_h <= 0) {
+    if (st == NULL || line_text == NULL || line_text[0] == '\0' || max_w <= 0 || line_h <= 0 ||
+        st->link_count == 0 || layout_line_idx < 0 || content_h <= 0) {
         return;
     }
 
-    for (page_i = 0; page_i < st->page_link_count; ++page_i) {
-        if ((int)st->page_link_line_indices[page_i] != layout_line_idx) {
-            continue;
-        }
-
-        link_idx = st->page_link_indices[page_i];
-        if (link_idx < st->link_count && !used_links[link_idx]) {
-            found = 1;
-            break;
+    if (line_link_idx < st->link_count) {
+        link_idx = line_link_idx;
+        found = 1;
+    } else {
+        for (page_i = 0; page_i < st->page_link_count; ++page_i) {
+            if ((int)st->page_link_line_indices[page_i] == layout_line_idx) {
+                link_idx = st->page_link_indices[page_i];
+                if (link_idx < st->link_count) {
+                    found = 1;
+                    break;
+                }
+            }
         }
     }
 
@@ -1407,7 +1410,6 @@ static void try_push_reader_link_hit(GuiState *st,
     }
 
     push_reader_link_hit(st, link_idx, hit_x, y, text_w, int_clamp(line_h + 2, line_h, content_h));
-    used_links[link_idx] = 1;
 }
 
 static int starts_with_literal(const char *text, const char *prefix) {
@@ -2775,7 +2777,6 @@ static void render_reader(GuiState *st) {
     int content_x;
     int content_w;
     int content_h;
-    int used_links[EPUB_MAX_LINKS];
 
     draw_gradient_bg(st);
 
@@ -2792,7 +2793,6 @@ static void render_reader(GuiState *st) {
     }
 
     clear_reader_hit_maps(st);
-    memset(used_links, 0, sizeof(used_links));
 
     line_h = TTF_FontLineSkip(st->font_main);
     if (line_h <= 0) {
@@ -3173,7 +3173,7 @@ static void render_reader(GuiState *st) {
                                                  line_h,
                                                  i,
                                                  content_h,
-                                                 used_links);
+                                                 line_link_idx);
                         y = line_y + (img_box.h > line_h ? img_box.h : line_h) + 8;
                     } else {
                         y = line_y + img_box.h + 6;
@@ -3194,7 +3194,7 @@ static void render_reader(GuiState *st) {
                                                      line_h,
                                                      i,
                                                      content_h,
-                                                     used_links);
+                                                     line_link_idx);
                             y += line_h;
                             if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                                 y += after_spacing_extra * line_h;
@@ -3226,7 +3226,7 @@ static void render_reader(GuiState *st) {
                                              line_h,
                                              i,
                                              content_h,
-                                             used_links);
+                                             line_link_idx);
                     y = line_y + line_h;
                     if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                         y += after_spacing_extra * line_h;
@@ -3248,7 +3248,7 @@ static void render_reader(GuiState *st) {
                                              line_h,
                                              i,
                                              content_h,
-                                             used_links);
+                                             line_link_idx);
                     y += line_h;
                     if (after_spacing_extra > 0 && heading_level_from_line(after_text) > 0) {
                         y += after_spacing_extra * line_h;
@@ -3276,7 +3276,7 @@ static void render_reader(GuiState *st) {
                                  line_h,
                                  i,
                                  content_h,
-                                 used_links);
+                                 line_link_idx);
         y += line_h;
         if (line_spacing_extra > 0 && heading_level_from_line(line_text) > 0) {
             y += line_spacing_extra * line_h;

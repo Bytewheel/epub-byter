@@ -1,4 +1,2 @@
-/build/
-/build-*/
-/build-local-sixel/
-/bytewheel_library.db
+build
+bytewheel_library.db
