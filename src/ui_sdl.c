@@ -137,6 +137,7 @@ typedef struct {
     size_t picker_count;
     int picker_selected;
     int picker_scroll;
+    int picker_show_hidden;
 
     EpubLink link_entries[EPUB_MAX_LINKS];
     size_t page_link_indices[EPUB_MAX_LINKS];
@@ -1677,6 +1678,7 @@ static int open_image_view(GuiState *st, int idx);
 static int open_image_picker(GuiState *st);
 static int open_link_picker(GuiState *st);
 static void clear_image_texture(GuiState *st);
+static void clear_hover_cover_texture(GuiState *st);
 static int build_hover_cover_texture(GuiState *st, int book_idx);
 static void close_to_reader_from_image_context(GuiState *st);
 static void open_toc_or_index(GuiState *st, const char *kind);
@@ -1826,11 +1828,12 @@ static int reader_ensure_cache(GuiState *st) {
     return 0;
 }
 
-static int add_book_from_path(GuiState *st, const char *path_raw) {
+static int add_book_from_path_quick(GuiState *st, const char *path_raw) {
     char path[PATH_MAX_LEN];
     BookRecord *book = NULL;
     size_t chapter_count = 0;
     int already_exists = 0;
+    size_t selected_idx = 0;
 
     if (st == NULL || path_raw == NULL) {
         return -1;
@@ -1851,8 +1854,14 @@ static int add_book_from_path(GuiState *st, const char *path_raw) {
     }
 
     if (book != NULL) {
-        st->selected = (int)(book - st->lib->books);
+        selected_idx = (size_t)(book - st->lib->books);
+        if (selected_idx < st->lib->count) {
+            st->selected = (int)selected_idx;
+            st->hover_book = (int)selected_idx;
+        }
     }
+
+    clear_hover_cover_texture(st);
 
     if (already_exists) {
         set_status(st, "Book already exists in library");
@@ -1860,6 +1869,21 @@ static int add_book_from_path(GuiState *st, const char *path_raw) {
         char msg[256];
         snprintf(msg, sizeof(msg), "Added book (%zu chapters)", chapter_count);
         set_status(st, msg);
+    }
+
+    return 0;
+}
+
+static int add_book_from_path_preview(GuiState *st, const char *path_raw) {
+    int rc;
+
+    rc = add_book_from_path_quick(st, path_raw);
+    if (rc != 0) {
+        return rc;
+    }
+
+    if (st != NULL && st->renderer != NULL && st->selected >= 0 && (size_t)st->selected < st->lib->count) {
+        (void)build_hover_cover_texture(st, st->selected);
     }
 
     return 0;
@@ -1925,6 +1949,10 @@ static int load_picker_entries(GuiState *st, const char *dir) {
                 continue;
             }
 
+            if (!st->picker_show_hidden && fd.cFileName[0] == '.') {
+                continue;
+            }
+
             if (count >= PICKER_MAX_ENTRIES) {
                 break;
             }
@@ -1963,6 +1991,10 @@ static int load_picker_entries(GuiState *st, const char *dir) {
             char full_path[PATH_MAX_LEN];
 
             if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+                continue;
+            }
+
+            if (!st->picker_show_hidden && de->d_name[0] == '.') {
                 continue;
             }
 
@@ -2258,7 +2290,7 @@ static int execute_prompt_action(GuiState *st) {
     context_screen = st->prompt_return_screen;
 
     if (st->prompt_action == GUI_PROMPT_ADD_BOOK) {
-        return add_book_from_path(st, st->prompt_buffer);
+        return add_book_from_path_preview(st, st->prompt_buffer);
     }
 
     if (st->prompt_action == GUI_PROMPT_BOOKMARK) {
@@ -2411,7 +2443,7 @@ static int execute_prompt_action(GuiState *st) {
                 set_status(st, "Usage: add <epub_path>");
                 return -1;
             }
-            return add_book_from_path(st, args);
+            return add_book_from_path_preview(st, args);
         }
 
         if (strcmp(cmdline, "open") == 0 || strcmp(cmdline, "o") == 0) {
@@ -2718,7 +2750,7 @@ static void render_library(GuiState *st) {
         draw_text(st->renderer, st->font_main, st->theme.ink, info_box.x + 14, info_box.y + 12, "Book Preview");
 
         rounded_box(st->renderer, cover_box, 8, st->theme.panel, st->theme.panel_border, 1);
-        if (build_hover_cover_texture(st, focus_idx) == 0 && st->hover_cover_texture != NULL &&
+        if (st->hover_cover_texture != NULL && st->hover_cover_book_index == focus_idx &&
             st->hover_cover_w > 0 && st->hover_cover_h > 0) {
             SDL_Rect dst;
             float scale = (float)cover_box.w / (float)st->hover_cover_w;
@@ -3304,7 +3336,7 @@ static void render_file_picker(GuiState *st) {
               st->theme.soft,
               26,
               58,
-              "Up/Down select | Enter open/select | Backspace parent | r refresh | / command | Esc cancel");
+              "Up/Down select | Enter open/select | Backspace parent | h hidden | r refresh | / command | Esc cancel");
 
     panel.x = 18;
     panel.y = 92;
@@ -3312,7 +3344,11 @@ static void render_file_picker(GuiState *st) {
     panel.h = st->win_h - 140;
     rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
 
-    snprintf(dir_line, sizeof(dir_line), "Directory: %s", st->picker_dir);
+    snprintf(dir_line,
+             sizeof(dir_line),
+             "Directory: %s  [%s hidden]",
+             st->picker_dir,
+             st->picker_show_hidden ? "showing" : "hiding");
     draw_text(st->renderer, st->font_small, st->theme.accent, 34, 106, dir_line);
 
     if (st->picker_count == 0) {
@@ -3490,7 +3526,8 @@ static int build_hover_cover_texture(GuiState *st, int book_idx) {
     SDL_RWops *rw = NULL;
     SDL_Surface *surface = NULL;
 
-    if (st == NULL || st->renderer == NULL || book_idx < 0 || (size_t)book_idx >= st->lib->count) {
+    if (st == NULL || st->renderer == NULL || st->lib == NULL || book_idx < 0 ||
+        (size_t)book_idx >= st->lib->count) {
         return -1;
     }
 
@@ -3511,7 +3548,8 @@ static int build_hover_cover_texture(GuiState *st, int book_idx) {
         return -1;
     }
 
-    if (epub->chapter_count == 0) {
+    if (epub->chapter_count == 0 || epub->chapter_paths[0][0] == '\0') {
+        memset(epub, 0, sizeof(*epub));
         free(epub);
         return -1;
     }
@@ -3522,20 +3560,24 @@ static int build_hover_cover_texture(GuiState *st, int book_idx) {
                             1,
                             &image_count) != 0 ||
         image_count == 0) {
+        memset(epub, 0, sizeof(*epub));
         free(epub);
         return -1;
     }
 
-    if (epub_read_asset_bytes(st->lib->books[book_idx].path,
+    if (first_image.path[0] == '\0' ||
+        epub_read_asset_bytes(st->lib->books[book_idx].path,
                               first_image.path,
                               &bytes,
                               &bytes_size) != 0 ||
         bytes == NULL || bytes_size == 0) {
         epub_free_bytes(bytes);
+        memset(epub, 0, sizeof(*epub));
         free(epub);
         return -1;
     }
 
+    memset(epub, 0, sizeof(*epub));
     free(epub);
 
     rw = SDL_RWFromConstMem(bytes, (int)bytes_size);
@@ -4212,7 +4254,7 @@ static void handle_drop_file(GuiState *st, const char *path) {
         return;
     }
 
-    add_book_from_path(st, path);
+    add_book_from_path_preview(st, path);
 }
 
 static void open_selected_book(GuiState *st) {
@@ -4544,6 +4586,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key, int *running) {
 
 static void picker_select_current(GuiState *st) {
     const PickerEntry *e;
+    char target[PATH_MAX_LEN];
 
     if (st->picker_count == 0 || st->picker_selected < 0 ||
         (size_t)st->picker_selected >= st->picker_count) {
@@ -4553,14 +4596,19 @@ static void picker_select_current(GuiState *st) {
 
     e = &st->picker_entries[st->picker_selected];
     if (e->is_dir) {
-        if (load_picker_entries(st, e->path) != 0) {
+        copy_safe(target, sizeof(target), e->path);
+        if (strcmp(e->name, "..") == 0) {
+            parent_dir_of(st->picker_dir, target, sizeof(target));
+        }
+        if (load_picker_entries(st, target) != 0) {
             set_status(st, "Could not open directory");
         }
         return;
     }
 
-    if (add_book_from_path(st, e->path) == 0) {
+    if (add_book_from_path_preview(st, e->path) == 0) {
         st->screen = GUI_LIBRARY;
+        st->hover_book = st->selected;
     }
 }
 
@@ -4629,6 +4677,16 @@ static void handle_file_picker_key(GuiState *st, SDL_Keycode key, int *running) 
     if (key == SDLK_r) {
         if (load_picker_entries(st, st->picker_dir) != 0) {
             set_status(st, "Could not refresh directory");
+        }
+        return;
+    }
+
+    if (key == SDLK_h) {
+        st->picker_show_hidden = st->picker_show_hidden ? 0 : 1;
+        if (load_picker_entries(st, st->picker_dir) != 0) {
+            set_status(st, "Could not refresh directory");
+        } else {
+            set_status(st, st->picker_show_hidden ? "Showing hidden entries" : "Hiding hidden entries");
         }
         return;
     }

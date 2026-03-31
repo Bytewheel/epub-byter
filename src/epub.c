@@ -828,7 +828,7 @@ static int parse_package_document(const char *opf_xml,
     xmlNode *root;
     xmlNode *manifest;
     xmlNode *spine;
-    ManifestItem items[MANIFEST_MAX_ITEMS];
+    ManifestItem *items = NULL;
     size_t item_count = 0;
     size_t i;
     char base_dir[PATH_MAX_LEN];
@@ -849,8 +849,12 @@ static int parse_package_document(const char *opf_xml,
 
     root = xmlDocGetRootElement(doc);
     if (root == NULL) {
-        xmlFreeDoc(doc);
-        return -1;
+        goto fail;
+    }
+
+    items = (ManifestItem *)calloc(MANIFEST_MAX_ITEMS, sizeof(*items));
+    if (items == NULL) {
+        goto fail;
     }
 
     get_text_for_tag(root, "title", out_book->title, sizeof(out_book->title));
@@ -997,7 +1001,15 @@ static int parse_package_document(const char *opf_xml,
     }
 
     xmlFreeDoc(doc);
+    free(items);
     return 0;
+
+fail:
+    if (doc != NULL) {
+        xmlFreeDoc(doc);
+    }
+    free(items);
+    return -1;
 }
 
 int epub_load(const char *epub_path, EpubBook *out_book) {
