@@ -760,6 +760,40 @@ static void normalize_line_ascii_inplace(char *line) {
     trim_spaces_inplace(line);
 }
 
+static int line_has_word_shape(const char *line) {
+    size_t i = 0;
+    int good_words = 0;
+
+    if (line == NULL) {
+        return 0;
+    }
+
+    while (line[i] != '\0') {
+        int len = 0;
+        int vowels = 0;
+
+        while (line[i] != '\0' && !isalpha((unsigned char)line[i])) {
+            i++;
+        }
+
+        while (line[i] != '\0' && isalpha((unsigned char)line[i])) {
+            unsigned char c = (unsigned char)line[i];
+            len++;
+            if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' ||
+                c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U' || c == 'y' || c == 'Y') {
+                vowels++;
+            }
+            i++;
+        }
+
+        if (len >= 3 && vowels >= 1) {
+            good_words++;
+        }
+    }
+
+    return good_words >= 1;
+}
+
 static int is_pdf_whitespace(unsigned char c) {
     return c == 0 || c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
 }
@@ -1446,6 +1480,113 @@ static int extract_epub_text_for_internal_pdf(const char *epub_path,
     return text_out[0] != '\0' ? 0 : -1;
 }
 
+static int append_pdf_content_line(char **content,
+                                   size_t *content_len,
+                                   size_t *content_cap,
+                                   const char *line) {
+    char escaped[1024];
+    size_t i;
+    size_t o = 0;
+
+    if (content == NULL || content_len == NULL || content_cap == NULL || line == NULL) {
+        return -1;
+    }
+
+    for (i = 0; line[i] != '\0' && o + 2 < sizeof(escaped); ++i) {
+        char c = line[i];
+        if (c == '(' || c == ')' || c == '\\') {
+            escaped[o++] = '\\';
+        }
+        escaped[o++] = c;
+    }
+    escaped[o] = '\0';
+
+    if (*content_len + o + 16 >= *content_cap) {
+        char *grown;
+        *content_cap *= 2;
+        grown = (char *)realloc(*content, *content_cap);
+        if (grown == NULL) {
+            return -1;
+        }
+        *content = grown;
+    }
+
+    *content_len += (size_t)snprintf(*content + *content_len,
+                                     *content_cap - *content_len,
+                                     "(%s) Tj T* ",
+                                     escaped);
+    return 0;
+}
+
+static int append_pdf_wrapped_text(char **content,
+                                   size_t *content_len,
+                                   size_t *content_cap,
+                                   const char *text,
+                                   int max_lines,
+                                   int *line_counter) {
+    size_t i = 0;
+    char line[256];
+    size_t line_len = 0;
+
+    if (content == NULL || content_len == NULL || content_cap == NULL || text == NULL ||
+        line_counter == NULL) {
+        return -1;
+    }
+
+    while (text[i] != '\0' && *line_counter < max_lines) {
+        unsigned char c = (unsigned char)text[i++];
+
+        if (c == '\r') {
+            continue;
+        }
+        if (c == '\n') {
+            line[line_len] = '\0';
+            trim_spaces_inplace(line);
+            if (line[0] != '\0') {
+                if (append_pdf_content_line(content, content_len, content_cap, line) != 0) {
+                    return -1;
+                }
+                (*line_counter)++;
+            }
+            line_len = 0;
+            continue;
+        }
+
+        if (c < 32 || c > 126) {
+            c = ' ';
+        }
+
+        if (line_len + 2 < sizeof(line)) {
+            line[line_len++] = (char)c;
+        }
+
+        if (line_len >= 120) {
+            line[line_len] = '\0';
+            trim_spaces_inplace(line);
+            if (line[0] != '\0') {
+                if (append_pdf_content_line(content, content_len, content_cap, line) != 0) {
+                    return -1;
+                }
+                (*line_counter)++;
+            }
+            line_len = 0;
+        }
+    }
+
+    if (line_len > 0 && *line_counter < max_lines) {
+        line[line_len] = '\0';
+        trim_spaces_inplace(line);
+        if (line[0] != '\0') {
+            if (append_pdf_content_line(content, content_len, content_cap, line) != 0) {
+                return -1;
+            }
+            (*line_counter)++;
+        }
+    }
+
+    return 0;
+}
+
 static int write_simple_pdf_with_text(const char *out_pdf,
                                       const char *title,
                                       const char *author,
@@ -1454,9 +1595,6 @@ static int write_simple_pdf_with_text(const char *out_pdf,
     char *safe_text = NULL;
     size_t i;
     size_t len;
-    size_t line_count = 0;
-    size_t line_cap = 32;
-    char **lines = NULL;
     char *title_esc = NULL;
     char *author_esc = NULL;
     char *content = NULL;
@@ -1470,87 +1608,15 @@ static int write_simple_pdf_with_text(const char *out_pdf,
     }
 
     len = strlen(text);
-    if (len > 12000) {
-        len = 12000;
+    if (len > 20000) {
+        len = 20000;
     }
-    safe_text = (char *)malloc(len * 2 + 1);
+    safe_text = (char *)malloc(len + 1);
     if (safe_text == NULL) {
         goto cleanup;
     }
-
-    {
-        size_t o = 0;
-        for (i = 0; i < len; ++i) {
-            char c = text[i];
-            if (c == '\r') {
-                continue;
-            }
-            if (c == '\n') {
-                safe_text[o++] = '\n';
-                continue;
-            }
-            if (c == '(' || c == ')' || c == '\\') {
-                safe_text[o++] = '\\';
-            }
-            if ((unsigned char)c >= 32 && (unsigned char)c <= 126) {
-                safe_text[o++] = c;
-            } else {
-                safe_text[o++] = ' ';
-            }
-        }
-        safe_text[o] = '\0';
-    }
-
-    lines = (char **)malloc(line_cap * sizeof(*lines));
-    if (lines == NULL) {
-        goto cleanup;
-    }
-
-    {
-        size_t start = 0;
-        size_t n = strlen(safe_text);
-        while (start <= n) {
-            size_t end = start;
-            size_t seg_len;
-            char *seg;
-
-            while (end < n && safe_text[end] != '\n') {
-                end++;
-            }
-            seg_len = end - start;
-            if (seg_len > 140) {
-                seg_len = 140;
-            }
-
-            seg = (char *)malloc(seg_len + 1);
-            if (seg == NULL) {
-                goto cleanup;
-            }
-            memcpy(seg, safe_text + start, seg_len);
-            seg[seg_len] = '\0';
-            trim_spaces_inplace(seg);
-            if (seg[0] != '\0') {
-                if (line_count == line_cap) {
-                    char **grown;
-                    line_cap *= 2;
-                    grown = (char **)realloc(lines, line_cap * sizeof(*grown));
-                    if (grown == NULL) {
-                        free(seg);
-                        goto cleanup;
-                    }
-                    lines = grown;
-                }
-                lines[line_count++] = seg;
-            } else {
-                free(seg);
-            }
-
-            if (end >= n) {
-                break;
-            }
-            start = end + 1;
-        }
-    }
+    memcpy(safe_text, text, len);
+    safe_text[len] = '\0';
 
     title_esc = (char *)malloc(strlen(title) * 2 + 1);
     author_esc = (char *)malloc(strlen(author) * 2 + 1);
@@ -1596,38 +1662,14 @@ static int write_simple_pdf_with_text(const char *out_pdf,
                                     author_esc);
 
     {
-        size_t li;
-        int line_on_page = 0;
-        for (li = 0; li < line_count; ++li) {
-            char *line = lines[li];
-            if (line_on_page >= 45) {
-                content_len += (size_t)snprintf(content + content_len,
-                                                content_cap - content_len,
-                                                "ET\n");
-                line_on_page = 0;
-                content_len += (size_t)snprintf(content + content_len,
-                                                content_cap - content_len,
-                                                "BT /F1 11 Tf 72 760 Td ");
-            }
-
-            if (content_len + strlen(line) + 32 >= content_cap) {
-                char *grown;
-                content_cap *= 2;
-                grown = (char *)realloc(content, content_cap);
-                if (grown == NULL) {
-                    goto cleanup;
-                }
-                content = grown;
-            }
-
-            content_len += (size_t)snprintf(content + content_len,
-                                            content_cap - content_len,
-                                            "(%s) Tj T* ",
-                                            line);
-            line_on_page++;
-            if (li >= 350) {
-                break;
-            }
+        int rendered = 0;
+        if (append_pdf_wrapped_text(&content,
+                                    &content_len,
+                                    &content_cap,
+                                    safe_text,
+                                    360,
+                                    &rendered) != 0) {
+            goto cleanup;
         }
     }
 
@@ -1664,12 +1706,6 @@ cleanup:
     if (f != NULL) {
         fclose(f);
     }
-    if (lines != NULL) {
-        for (i = 0; i < line_count; ++i) {
-            free(lines[i]);
-        }
-    }
-    free(lines);
     free(safe_text);
     free(title_esc);
     free(author_esc);
@@ -1744,6 +1780,10 @@ static int convert_pdf_to_epub_internal(const char *in_pdf,
         for (i = 0; i < lines.count; ++i) {
             normalize_line_ascii_inplace(lines.items[i]);
             if (!line_has_alpha(lines.items[i])) {
+                free(lines.items[i]);
+                continue;
+            }
+            if (!line_has_word_shape(lines.items[i])) {
                 free(lines.items[i]);
                 continue;
             }
