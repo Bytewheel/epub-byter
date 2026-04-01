@@ -91,6 +91,11 @@ static int detect_pdf_metadata_pdfinfo(const char *pdf_path,
                                        char *author_out,
                                        size_t author_out_size);
 
+static int infer_pdf_author_from_first_page(const char *pdf_path,
+                                            const char *title_hint,
+                                            char *author_out,
+                                            size_t author_out_size);
+
 static void quote_path(const char *in, char *out, size_t out_size) {
     size_t i;
     size_t o = 0;
@@ -629,6 +634,9 @@ static int detect_pdf_metadata(const char *pdf_path,
         copy_safe(author_out, author_out_size, meta_author);
     } else if (file_author[0] != '\0' && !looks_generic_text(file_author)) {
         copy_safe(author_out, author_out_size, file_author);
+    } else if (infer_pdf_author_from_first_page(pdf_path, title_out, author_out, author_out_size) == 0 &&
+               author_out[0] != '\0' && !looks_generic_text(author_out)) {
+        /* author_out already set by heuristic inference */
     } else {
         copy_safe(author_out, author_out_size, "Unknown Author");
     }
@@ -725,6 +733,491 @@ static int detect_pdf_metadata_pdfinfo(const char *pdf_path,
 
     return 0;
 #endif
+}
+
+static int contains_ci_substr(const char *s, const char *needle) {
+    size_t i;
+
+    if (s == NULL || needle == NULL || needle[0] == '\0') {
+        return 0;
+    }
+
+    for (i = 0; s[i] != '\0'; ++i) {
+        if (starts_with_ci(s + i, needle)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static void collapse_spaces_inplace(char *s) {
+    size_t i;
+    size_t o = 0;
+    int prev_space = 1;
+
+    if (s == NULL) {
+        return;
+    }
+
+    for (i = 0; s[i] != '\0'; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (isspace(c)) {
+            if (!prev_space) {
+                s[o++] = ' ';
+                prev_space = 1;
+            }
+        } else {
+            s[o++] = (char)c;
+            prev_space = 0;
+        }
+    }
+
+    s[o] = '\0';
+    trim_spaces_inplace(s);
+}
+
+static int line_looks_non_author(const char *line) {
+    static const char *bad_phrases[] = {
+        "copyright",
+        "all rights reserved",
+        "chapter",
+        "contents",
+        "table of contents",
+        "published by",
+        "publisher",
+        "publications",
+        "department",
+        "special sales",
+        "email",
+        "po box",
+        "road",
+        "street",
+        "avenue",
+        "printed in",
+        "development editor",
+        "technical editor",
+        "review editor",
+        "project editor",
+        "copy editor",
+        "proofreader",
+        "typesetter",
+        "cover designer",
+        "isbn",
+        "edition",
+        "www.",
+        "http",
+        "@",
+        "mailto:",
+        "figure",
+        "appendix",
+        "preface",
+        "introduction"
+    };
+    size_t i;
+
+    if (line == NULL || line[0] == '\0') {
+        return 1;
+    }
+
+    for (i = 0; i < sizeof(bad_phrases) / sizeof(bad_phrases[0]); ++i) {
+        if (contains_ci_substr(line, bad_phrases[i])) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int score_author_candidate_line(const char *line,
+                                       const char *title_hint,
+                                       int by_context_bonus,
+                                       char *normalized_out,
+                                       size_t normalized_out_size) {
+    char work[AUTHOR_MAX];
+    size_t i = 0;
+    int words = 0;
+    int cap_words = 0;
+    int letters = 0;
+    int digits = 0;
+    int invalid = 0;
+    int score;
+
+    if (line == NULL || normalized_out == NULL || normalized_out_size == 0) {
+        return -1;
+    }
+
+    normalized_out[0] = '\0';
+    copy_safe(work, sizeof(work), line);
+    trim_spaces_inplace(work);
+    collapse_spaces_inplace(work);
+
+    if (starts_with_ci(work, "written by ")) {
+        memmove(work, work + 11, strlen(work + 11) + 1);
+        by_context_bonus += 24;
+    } else if (starts_with_ci(work, "by: ")) {
+        memmove(work, work + 4, strlen(work + 4) + 1);
+        by_context_bonus += 24;
+    } else if (starts_with_ci(work, "by ")) {
+        memmove(work, work + 3, strlen(work + 3) + 1);
+        by_context_bonus += 24;
+    }
+
+    trim_spaces_inplace(work);
+    collapse_spaces_inplace(work);
+
+    if (work[0] == '\0' || strlen(work) > 96 || line_looks_non_author(work)) {
+        return -1;
+    }
+
+    if (strchr(work, ':') != NULL) {
+        return -1;
+    }
+
+    if (title_hint != NULL && title_hint[0] != '\0' &&
+        (contains_ci_substr(work, title_hint) || contains_ci_substr(title_hint, work))) {
+        return -1;
+    }
+
+    while (work[i] != '\0') {
+        int token_letters = 0;
+        int first_alpha = 0;
+
+        while (work[i] == ' ') {
+            i++;
+        }
+        if (work[i] == '\0') {
+            break;
+        }
+
+        words++;
+
+        while (work[i] != '\0' && work[i] != ' ') {
+            unsigned char c = (unsigned char)work[i];
+            if (isalpha(c)) {
+                if (first_alpha == 0) {
+                    first_alpha = c;
+                }
+                letters++;
+                token_letters++;
+            } else if (isdigit(c)) {
+                digits++;
+            } else if (c == '.' || c == ',' || c == '-' || c == '\'' || c == '&') {
+                /* acceptable punctuation in names */
+            } else {
+                invalid++;
+            }
+            i++;
+        }
+
+        if (token_letters > 0 && isupper((unsigned char)first_alpha)) {
+            cap_words++;
+        }
+    }
+
+    if (words < 2 || words > 6 || letters < 4 || digits > 0 || invalid > 2) {
+        return -1;
+    }
+
+    if (cap_words + 1 < words) {
+        return -1;
+    }
+
+    score = words * 9 + cap_words * 6 + by_context_bonus;
+    if (contains_ci_substr(work, " and ")) {
+        score += 4;
+    }
+    if (contains_ci_substr(work, ", ")) {
+        score += 3;
+    }
+
+    copy_safe(normalized_out, normalized_out_size, work);
+    return score;
+}
+
+static int infer_author_from_text_block(const char *text,
+                                        const char *title_hint,
+                                        char *author_out,
+                                        size_t author_out_size) {
+    const char *p;
+    int best_score = -1;
+    char best_author[AUTHOR_MAX];
+    int prev_line_was_by = 0;
+    int lines_seen = 0;
+    int title_context_window = 0;
+
+    if (text == NULL || author_out == NULL || author_out_size == 0) {
+        return -1;
+    }
+
+    best_author[0] = '\0';
+    p = text;
+
+    while (*p != '\0' && lines_seen < 80) {
+        const char *line_start = p;
+        const char *line_end = p;
+        char line[256];
+        char candidate[AUTHOR_MAX];
+        size_t o = 0;
+        int score;
+
+        while (*line_end != '\0' && *line_end != '\n' && *line_end != '\r') {
+            line_end++;
+        }
+
+        while (line_start < line_end && o + 1 < sizeof(line)) {
+            unsigned char c = (unsigned char)*line_start++;
+            if (c == '\t') {
+                line[o++] = ' ';
+            } else if (c >= 32 && c <= 126) {
+                line[o++] = (char)c;
+            } else {
+                line[o++] = ' ';
+            }
+        }
+        line[o] = '\0';
+        trim_spaces_inplace(line);
+        collapse_spaces_inplace(line);
+
+        if (line[0] != '\0') {
+            int bonus = prev_line_was_by ? 28 : 0;
+
+            if (title_context_window > 0) {
+                bonus += 72;
+                title_context_window--;
+            }
+
+            score = score_author_candidate_line(line,
+                                                title_hint,
+                                                bonus,
+                                                candidate,
+                                                sizeof(candidate));
+            if (score > best_score) {
+                best_score = score;
+                copy_safe(best_author, sizeof(best_author), candidate);
+            }
+
+            prev_line_was_by = ci_equals(line, "by") || ci_equals(line, "by:") ||
+                               starts_with_ci(line, "written by");
+
+            if (title_hint != NULL && title_hint[0] != '\0' && contains_ci_substr(line, title_hint)) {
+                title_context_window = 3;
+            }
+            lines_seen++;
+        }
+
+        p = line_end;
+        while (*p == '\n' || *p == '\r') {
+            p++;
+        }
+    }
+
+    if (best_score >= 30 && best_author[0] != '\0') {
+        copy_safe(author_out, author_out_size, best_author);
+        return 0;
+    }
+
+    return -1;
+}
+
+static int extract_first_page_text_mupdf(const char *pdf_path,
+                                         char *out,
+                                         size_t out_size) {
+#if defined(BYTEWHEEL_HAVE_MUPDF)
+    fz_context *ctx = NULL;
+    fz_document *doc = NULL;
+    int pages = 0;
+    int page_limit = 0;
+    int page_idx;
+    size_t out_len = 0;
+    int rc = -1;
+    fz_stext_options opts;
+
+    if (pdf_path == NULL || out == NULL || out_size == 0) {
+        return -1;
+    }
+
+    out[0] = '\0';
+    memset(&opts, 0, sizeof(opts));
+    opts.flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_PARAGRAPH_BREAK;
+
+    ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (ctx == NULL) {
+        return -1;
+    }
+
+    fz_var(doc);
+
+    fz_try(ctx) {
+        fz_register_document_handlers(ctx);
+        doc = fz_open_document(ctx, pdf_path);
+        pages = fz_count_pages(ctx, doc);
+        if (pages < 1) {
+            fz_throw(ctx, FZ_ERROR_ARGUMENT, "pdf has no pages");
+        }
+
+        page_limit = pages < 4 ? pages : 4;
+
+        for (page_idx = 0; page_idx < page_limit && out_len + 1 < out_size; ++page_idx) {
+            fz_page *page = NULL;
+            fz_stext_page *stext = NULL;
+            fz_buffer *buf = NULL;
+            const char *txt = NULL;
+            size_t txt_len = 0;
+
+            fz_var(page);
+            fz_var(stext);
+            fz_var(buf);
+
+            fz_try(ctx) {
+                page = fz_load_page(ctx, doc, page_idx);
+                stext = fz_new_stext_page_from_page(ctx, page, &opts);
+                buf = fz_new_buffer_from_stext_page(ctx, stext);
+                txt = fz_string_from_buffer(ctx, buf);
+
+                if (txt != NULL && txt[0] != '\0') {
+                    txt_len = strlen(txt);
+                    if (txt_len > out_size - out_len - 1) {
+                        txt_len = out_size - out_len - 1;
+                    }
+
+                    if (txt_len > 0) {
+                        memcpy(out + out_len, txt, txt_len);
+                        out_len += txt_len;
+                        if (out_len + 1 < out_size) {
+                            out[out_len++] = '\n';
+                        }
+                        out[out_len] = '\0';
+                    }
+                }
+            }
+            fz_always(ctx) {
+                if (buf != NULL) {
+                    fz_drop_buffer(ctx, buf);
+                }
+                if (stext != NULL) {
+                    fz_drop_stext_page(ctx, stext);
+                }
+                if (page != NULL) {
+                    fz_drop_page(ctx, page);
+                }
+            }
+            fz_catch(ctx) {
+                fz_rethrow(ctx);
+            }
+        }
+
+        if (out_len > 0) {
+            rc = 0;
+        }
+    }
+    fz_always(ctx) {
+        if (doc != NULL) {
+            fz_drop_document(ctx, doc);
+        }
+    }
+    fz_catch(ctx) {
+        rc = -1;
+    }
+
+    fz_drop_context(ctx);
+    return rc;
+#else
+    (void)pdf_path;
+    (void)out;
+    (void)out_size;
+    return -1;
+#endif
+}
+
+static int read_text_from_command(const char *cmd, char *out, size_t out_size) {
+#if defined(_WIN32)
+    (void)cmd;
+    (void)out;
+    (void)out_size;
+    return -1;
+#else
+    FILE *pipe;
+    size_t len = 0;
+
+    if (cmd == NULL || out == NULL || out_size == 0) {
+        return -1;
+    }
+
+    out[0] = '\0';
+    pipe = popen(cmd, "r");
+    if (pipe == NULL) {
+        return -1;
+    }
+
+    while (len + 1 < out_size) {
+        size_t n = fread(out + len, 1, out_size - len - 1, pipe);
+        len += n;
+        if (n == 0) {
+            break;
+        }
+    }
+
+    out[len] = '\0';
+    (void)pclose(pipe);
+    trim_spaces_inplace(out);
+    return out[0] != '\0' ? 0 : -1;
+#endif
+}
+
+static int extract_first_page_text_tool(const char *pdf_path,
+                                        char *out,
+                                        size_t out_size) {
+#if defined(_WIN32)
+    (void)pdf_path;
+    (void)out;
+    (void)out_size;
+    return -1;
+#else
+    char path_q[PATH_MAX_LEN * 2];
+    char cmd[PATH_MAX_LEN * 4];
+
+    if (pdf_path == NULL || out == NULL || out_size == 0) {
+        return -1;
+    }
+
+    quote_path(pdf_path, path_q, sizeof(path_q));
+
+    if (tool_exists("pdftotext")) {
+        snprintf(cmd, sizeof(cmd), "pdftotext -f 1 -l 4 %s -", path_q);
+        if (read_text_from_command(cmd, out, out_size) == 0) {
+            return 0;
+        }
+    }
+
+    if (tool_exists("mutool")) {
+        snprintf(cmd, sizeof(cmd), "mutool draw -F txt -i -o - %s 1-4 2>/dev/null", path_q);
+        if (read_text_from_command(cmd, out, out_size) == 0) {
+            return 0;
+        }
+    }
+
+    return -1;
+#endif
+}
+
+static int infer_pdf_author_from_first_page(const char *pdf_path,
+                                            const char *title_hint,
+                                            char *author_out,
+                                            size_t author_out_size) {
+    char text[32768];
+
+    if (pdf_path == NULL || author_out == NULL || author_out_size == 0) {
+        return -1;
+    }
+
+    text[0] = '\0';
+    if (extract_first_page_text_mupdf(pdf_path, text, sizeof(text)) != 0 &&
+        extract_first_page_text_tool(pdf_path, text, sizeof(text)) != 0) {
+        return -1;
+    }
+
+    return infer_author_from_text_block(text, title_hint, author_out, author_out_size);
 }
 
 typedef struct {
