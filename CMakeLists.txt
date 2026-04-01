@@ -20,6 +20,7 @@ add_library(bytewheel_core STATIC
   src/pagination.c
   src/reader_runtime.c
   src/library_actions.c
+  src/bytewheel_convert_lib.c
 )
 
 target_include_directories(bytewheel_core PUBLIC src)
@@ -57,9 +58,9 @@ target_link_libraries(bytewheel_convert PRIVATE bytewheel_core)
 find_path(MUPDF_INCLUDE_DIR NAMES mupdf/fitz.h)
 find_library(MUPDF_LIBRARY NAMES mupdf)
 if(MUPDF_INCLUDE_DIR AND MUPDF_LIBRARY)
-  target_include_directories(bytewheel_convert PRIVATE ${MUPDF_INCLUDE_DIR})
-  target_link_libraries(bytewheel_convert PRIVATE ${MUPDF_LIBRARY})
-  target_compile_definitions(bytewheel_convert PRIVATE BYTEWHEEL_HAVE_MUPDF=1)
+  target_include_directories(bytewheel_core PRIVATE ${MUPDF_INCLUDE_DIR})
+  target_link_libraries(bytewheel_core PUBLIC ${MUPDF_LIBRARY})
+  target_compile_definitions(bytewheel_core PRIVATE BYTEWHEEL_HAVE_MUPDF=1)
 endif()
 
 if(BYTEWHEEL_ENABLE_SIXEL)

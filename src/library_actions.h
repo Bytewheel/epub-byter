@@ -33,4 +33,10 @@ int library_convert_epub_to_pdf(const char *input_path,
 int library_convert_pdf_to_epub(const char *input_path,
                                 const char *output_path);
 
+int library_extract_pdf_metadata(const char *pdf_path,
+                                 char *title_out,
+                                 size_t title_out_size,
+                                 char *author_out,
+                                 size_t author_out_size);
+
 #endif

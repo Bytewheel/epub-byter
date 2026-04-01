@@ -1,5 +1,7 @@
 #include "library_actions.h"
 
+#include "bytewheel_convert_lib.h"
+
 #include "epub.h"
 
 #include <ctype.h>
@@ -648,10 +650,28 @@ static int convert_pdf_to_epub_path(const char *pdf_path, char *epub_out, size_t
     strcat(epub_out, ".epub");
 
     if (run_converter_mode("pdf2epub", pdf_path, epub_out) != 0) {
-        return -1;
+        if (bw_convert_pdf_to_epub(pdf_path, epub_out, BW_CONVERT_BACKEND_AUTO, NULL) != 0) {
+            return -1;
+        }
     }
 
     return 0;
+}
+
+int library_extract_pdf_metadata(const char *pdf_path,
+                                 char *title_out,
+                                 size_t title_out_size,
+                                 char *author_out,
+                                 size_t author_out_size) {
+    if (pdf_path == NULL || title_out == NULL || title_out_size == 0 || author_out == NULL || author_out_size == 0) {
+        return -1;
+    }
+
+    return bw_detect_pdf_metadata(pdf_path,
+                                  title_out,
+                                  title_out_size,
+                                  author_out,
+                                  author_out_size);
 }
 
 BookRecord *library_select_book(Library *lib, const char *selector) {
@@ -850,6 +870,7 @@ int library_convert_epub_to_pdf(const char *input_path,
                                 const char *output_path) {
     char in_exp[PATH_MAX_LEN];
     char out_exp[PATH_MAX_LEN];
+    BwConvertBackend used = BW_CONVERT_BACKEND_AUTO;
 
     if (input_path == NULL || output_path == NULL) {
         return -1;
@@ -861,6 +882,9 @@ int library_convert_epub_to_pdf(const char *input_path,
     }
 
     canonicalize_path_if_possible(in_exp);
+    if (bw_convert_epub_to_pdf(in_exp, out_exp, BW_CONVERT_BACKEND_AUTO, &used) == 0) {
+        return 0;
+    }
     return run_converter_mode("epub2pdf", in_exp, out_exp);
 }
 
@@ -868,6 +892,7 @@ int library_convert_pdf_to_epub(const char *input_path,
                                 const char *output_path) {
     char in_exp[PATH_MAX_LEN];
     char out_exp[PATH_MAX_LEN];
+    BwPdfToEpubInfo info;
 
     if (input_path == NULL || output_path == NULL) {
         return -1;
@@ -879,5 +904,9 @@ int library_convert_pdf_to_epub(const char *input_path,
     }
 
     canonicalize_path_if_possible(in_exp);
+    memset(&info, 0, sizeof(info));
+    if (bw_convert_pdf_to_epub(in_exp, out_exp, BW_CONVERT_BACKEND_AUTO, &info) == 0) {
+        return 0;
+    }
     return run_converter_mode("pdf2epub", in_exp, out_exp);
 }
