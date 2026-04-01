@@ -1,10 +1,13 @@
 #include "bytewheel_convert_lib.h"
 
 #include "library.h"
+#include "epub.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 #include <zip.h>
 
 #if !defined(_WIN32)
@@ -618,6 +621,556 @@ static int detect_pdf_metadata(const char *pdf_path,
     return 0;
 }
 
+typedef struct {
+    char **items;
+    size_t count;
+    size_t cap;
+} LineList;
+
+static void line_list_free(LineList *list) {
+    size_t i;
+
+    if (list == NULL) {
+        return;
+    }
+
+    for (i = 0; i < list->count; ++i) {
+        free(list->items[i]);
+    }
+    free(list->items);
+    list->items = NULL;
+    list->count = 0;
+    list->cap = 0;
+}
+
+static int line_list_push(LineList *list, const char *line) {
+    char **grown;
+    size_t new_cap;
+    size_t len;
+    char *copy;
+
+    if (list == NULL || line == NULL) {
+        return -1;
+    }
+
+    if (list->count == list->cap) {
+        new_cap = list->cap == 0 ? 16 : list->cap * 2;
+        grown = (char **)realloc(list->items, new_cap * sizeof(*grown));
+        if (grown == NULL) {
+            return -1;
+        }
+        list->items = grown;
+        list->cap = new_cap;
+    }
+
+    len = strlen(line);
+    copy = (char *)malloc(len + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    memcpy(copy, line, len + 1);
+
+    list->items[list->count++] = copy;
+    return 0;
+}
+
+static int line_has_alpha(const char *line) {
+    size_t i;
+    int alpha = 0;
+
+    if (line == NULL) {
+        return 0;
+    }
+
+    for (i = 0; line[i] != '\0'; ++i) {
+        if (isalpha((unsigned char)line[i])) {
+            alpha++;
+        }
+    }
+
+    return alpha >= 2;
+}
+
+static void normalize_line_ascii_inplace(char *line) {
+    size_t i;
+    size_t o;
+    int prev_space = 1;
+
+    if (line == NULL) {
+        return;
+    }
+
+    for (i = 0, o = 0; line[i] != '\0'; ++i) {
+        unsigned char c = (unsigned char)line[i];
+        if (c < 32) {
+            continue;
+        }
+        if (c > 126) {
+            if (!prev_space) {
+                line[o++] = ' ';
+                prev_space = 1;
+            }
+            continue;
+        }
+
+        if (isspace(c)) {
+            if (!prev_space) {
+                line[o++] = ' ';
+                prev_space = 1;
+            }
+        } else {
+            line[o++] = (char)c;
+            prev_space = 0;
+        }
+    }
+
+    line[o] = '\0';
+    trim_spaces_inplace(line);
+}
+
+static int char_is_reasonable_text(unsigned char c) {
+    if (c == '\n' || c == '\r' || c == '\t') {
+        return 1;
+    }
+    if (c >= 32 && c <= 126) {
+        return 1;
+    }
+    return 0;
+}
+
+static int try_zlib_decompress(const unsigned char *in,
+                               size_t in_len,
+                               unsigned char **out,
+                               size_t *out_len) {
+    z_stream zs;
+    unsigned char *buf;
+    size_t cap = in_len * 8 + 4096;
+    int ret;
+
+    if (in == NULL || in_len == 0 || out == NULL || out_len == NULL) {
+        return -1;
+    }
+
+    *out = NULL;
+    *out_len = 0;
+
+    memset(&zs, 0, sizeof(zs));
+    if (inflateInit(&zs) != Z_OK) {
+        return -1;
+    }
+
+    buf = (unsigned char *)malloc(cap);
+    if (buf == NULL) {
+        inflateEnd(&zs);
+        return -1;
+    }
+
+    zs.next_in = (unsigned char *)in;
+    zs.avail_in = (uInt)in_len;
+    zs.next_out = buf;
+    zs.avail_out = (uInt)cap;
+
+    while ((ret = inflate(&zs, Z_NO_FLUSH)) == Z_OK) {
+        if (zs.avail_out == 0) {
+            unsigned char *grown;
+            size_t used = zs.total_out;
+            cap *= 2;
+            grown = (unsigned char *)realloc(buf, cap);
+            if (grown == NULL) {
+                free(buf);
+                inflateEnd(&zs);
+                return -1;
+            }
+            buf = grown;
+            zs.next_out = buf + used;
+            zs.avail_out = (uInt)(cap - used);
+        }
+    }
+
+    if (ret != Z_STREAM_END) {
+        free(buf);
+        inflateEnd(&zs);
+        return -1;
+    }
+
+    *out_len = zs.total_out;
+    *out = buf;
+    inflateEnd(&zs);
+    return 0;
+}
+
+static void append_text_lines_from_stream(const unsigned char *stream,
+                                          size_t stream_len,
+                                          LineList *lines) {
+    size_t i = 0;
+    int in_string = 0;
+    int esc = 0;
+    char token[4096];
+    size_t token_len = 0;
+
+    if (stream == NULL || lines == NULL) {
+        return;
+    }
+
+    while (i < stream_len) {
+        unsigned char c = stream[i++];
+
+        if (!in_string) {
+            if (c == '(') {
+                in_string = 1;
+                esc = 0;
+                token_len = 0;
+            }
+            continue;
+        }
+
+        if (esc) {
+            esc = 0;
+            if (token_len + 1 < sizeof(token)) {
+                if (c == 'n') {
+                    token[token_len++] = '\n';
+                } else if (c == 'r') {
+                    token[token_len++] = '\n';
+                } else if (c == 't') {
+                    token[token_len++] = ' ';
+                } else if (c == '\\' || c == '(' || c == ')') {
+                    token[token_len++] = (char)c;
+                } else {
+                    token[token_len++] = (char)c;
+                }
+            }
+            continue;
+        }
+
+        if (c == '\\') {
+            esc = 1;
+            continue;
+        }
+
+        if (c == ')') {
+            if (token_len > 0) {
+                token[token_len] = '\0';
+                trim_spaces_inplace(token);
+                if (token[0] != '\0') {
+                    (void)line_list_push(lines, token);
+                }
+            }
+            in_string = 0;
+            token_len = 0;
+            continue;
+        }
+
+        if (token_len + 1 < sizeof(token) && char_is_reasonable_text(c)) {
+            token[token_len++] = (char)c;
+        }
+    }
+}
+
+static int extract_pdf_text_lines_internal(const char *pdf_path, LineList *out_lines) {
+    unsigned char *pdf_bytes = NULL;
+    size_t pdf_len = 0;
+    size_t pos = 0;
+
+    if (pdf_path == NULL || out_lines == NULL) {
+        return -1;
+    }
+
+    if (read_file_bytes(pdf_path, &pdf_bytes, &pdf_len) != 0) {
+        return -1;
+    }
+
+    while (pos + 6 < pdf_len) {
+        size_t s;
+        int found = 0;
+
+        for (s = pos; s + 6 < pdf_len; ++s) {
+            if (pdf_bytes[s] == 's' && pdf_bytes[s + 1] == 't' && pdf_bytes[s + 2] == 'r' &&
+                pdf_bytes[s + 3] == 'e' && pdf_bytes[s + 4] == 'a' && pdf_bytes[s + 5] == 'm') {
+                found = 1;
+                s += 6;
+                while (s < pdf_len && (pdf_bytes[s] == '\r' || pdf_bytes[s] == '\n' || pdf_bytes[s] == ' ' ||
+                                       pdf_bytes[s] == '\t')) {
+                    s++;
+                }
+                pos = s;
+                break;
+            }
+        }
+
+        if (!found || pos >= pdf_len) {
+            break;
+        }
+
+        {
+            size_t e;
+            for (e = pos; e + 9 < pdf_len; ++e) {
+                if (pdf_bytes[e] == 'e' && pdf_bytes[e + 1] == 'n' && pdf_bytes[e + 2] == 'd' &&
+                    pdf_bytes[e + 3] == 's' && pdf_bytes[e + 4] == 't' && pdf_bytes[e + 5] == 'r' &&
+                    pdf_bytes[e + 6] == 'e' && pdf_bytes[e + 7] == 'a' && pdf_bytes[e + 8] == 'm') {
+                    size_t raw_len = e - pos;
+                    unsigned char *inflated = NULL;
+                    size_t inflated_len = 0;
+
+                    if (try_zlib_decompress(pdf_bytes + pos, raw_len, &inflated, &inflated_len) == 0) {
+                        append_text_lines_from_stream(inflated, inflated_len, out_lines);
+                        free(inflated);
+                    } else {
+                        append_text_lines_from_stream(pdf_bytes + pos, raw_len, out_lines);
+                    }
+
+                    pos = e + 9;
+                    break;
+                }
+            }
+        }
+    }
+
+    free(pdf_bytes);
+    return 0;
+}
+
+static char *escape_xml_text(const char *s) {
+    size_t i;
+    size_t o = 0;
+    size_t cap;
+    char *out;
+
+    if (s == NULL) {
+        return NULL;
+    }
+
+    cap = strlen(s) * 6 + 1;
+    out = (char *)malloc(cap);
+    if (out == NULL) {
+        return NULL;
+    }
+
+    for (i = 0; s[i] != '\0' && o + 6 < cap; ++i) {
+        switch (s[i]) {
+            case '&': memcpy(out + o, "&amp;", 5); o += 5; break;
+            case '<': memcpy(out + o, "&lt;", 4); o += 4; break;
+            case '>': memcpy(out + o, "&gt;", 4); o += 4; break;
+            case '"': memcpy(out + o, "&quot;", 6); o += 6; break;
+            case '\'': memcpy(out + o, "&apos;", 6); o += 6; break;
+            default: out[o++] = s[i]; break;
+        }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+static unsigned char *build_epub_xhtml_from_lines(const LineList *lines,
+                                                   const char *title,
+                                                   size_t *out_len) {
+    size_t cap = 32768;
+    size_t len = 0;
+    size_t i;
+    unsigned char *buf;
+    char *esc_title;
+
+    if (out_len == NULL) {
+        return NULL;
+    }
+
+    *out_len = 0;
+    esc_title = escape_xml_text(title != NULL ? title : "Converted PDF");
+    if (esc_title == NULL) {
+        return NULL;
+    }
+
+    buf = (unsigned char *)malloc(cap);
+    if (buf == NULL) {
+        free(esc_title);
+        return NULL;
+    }
+
+    len += (size_t)snprintf((char *)buf + len,
+                            cap - len,
+                            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                            "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n"
+                            "<head><title>%s</title></head>\n"
+                            "<body><h1>%s</h1>\n",
+                            esc_title,
+                            esc_title);
+
+    if (lines != NULL && lines->count > 0) {
+        for (i = 0; i < lines->count; ++i) {
+            char *esc = escape_xml_text(lines->items[i]);
+            if (esc == NULL) {
+                continue;
+            }
+            if (len + strlen(esc) + 32 >= cap) {
+                unsigned char *grown;
+                cap *= 2;
+                grown = (unsigned char *)realloc(buf, cap);
+                if (grown == NULL) {
+                    free(esc);
+                    break;
+                }
+                buf = grown;
+            }
+            len += (size_t)snprintf((char *)buf + len, cap - len, "<p>%s</p>\n", esc);
+            free(esc);
+        }
+    } else {
+        len += (size_t)snprintf((char *)buf + len,
+                                cap - len,
+                                "<p>This EPUB was generated by ByteWheel internal PDF->EPUB converter.</p>\n"
+                                "<p>Native extraction found no readable text in the PDF streams.</p>\n");
+    }
+
+    len += (size_t)snprintf((char *)buf + len, cap - len, "</body></html>\n");
+    *out_len = len;
+    free(esc_title);
+    return buf;
+}
+
+static int extract_epub_text_for_internal_pdf(const char *epub_path,
+                                              char *title_out,
+                                              size_t title_out_size,
+                                              char *author_out,
+                                              size_t author_out_size,
+                                              char *text_out,
+                                              size_t text_out_size) {
+    EpubBook book;
+    size_t i;
+    size_t o = 0;
+
+    if (epub_path == NULL || title_out == NULL || author_out == NULL || text_out == NULL ||
+        title_out_size == 0 || author_out_size == 0 || text_out_size == 0) {
+        return -1;
+    }
+
+    title_out[0] = '\0';
+    author_out[0] = '\0';
+    text_out[0] = '\0';
+
+    if (epub_load(epub_path, &book) != 0 || book.chapter_count == 0) {
+        return -1;
+    }
+
+    copy_safe(title_out, title_out_size, book.title);
+    copy_safe(author_out, author_out_size, book.author);
+
+    for (i = 0; i < book.chapter_count && o + 4 < text_out_size; ++i) {
+        char *chapter_text = NULL;
+        size_t j;
+        int in_space = 0;
+
+        if (epub_read_chapter_text(epub_path, book.chapter_paths[i], &chapter_text) != 0 || chapter_text == NULL) {
+            continue;
+        }
+
+        for (j = 0; chapter_text[j] != '\0' && o + 2 < text_out_size; ++j) {
+            unsigned char c = (unsigned char)chapter_text[j];
+            if (c == '\r' || c == '\n' || c == '\t' || c == ' ') {
+                if (!in_space) {
+                    text_out[o++] = ' ';
+                    in_space = 1;
+                }
+                continue;
+            }
+            if (isprint(c)) {
+                text_out[o++] = (char)c;
+                in_space = 0;
+            }
+        }
+
+        epub_free_text(chapter_text);
+
+        if (o + 2 < text_out_size) {
+            text_out[o++] = '\n';
+            text_out[o++] = '\n';
+        }
+    }
+
+    text_out[o] = '\0';
+    trim_spaces_inplace(text_out);
+    return text_out[0] != '\0' ? 0 : -1;
+}
+
+static int write_simple_pdf_with_text(const char *out_pdf,
+                                      const char *title,
+                                      const char *author,
+                                      const char *text) {
+    FILE *f;
+    char *safe_text = NULL;
+    size_t i;
+    size_t len;
+
+    if (out_pdf == NULL || title == NULL || author == NULL || text == NULL) {
+        return -1;
+    }
+
+    len = strlen(text);
+    if (len > 3000) {
+        len = 3000;
+    }
+    safe_text = (char *)malloc(len * 2 + 1);
+    if (safe_text == NULL) {
+        return -1;
+    }
+
+    {
+        size_t o = 0;
+        for (i = 0; i < len; ++i) {
+            char c = text[i];
+            if (c == '(' || c == ')' || c == '\\') {
+                safe_text[o++] = '\\';
+            }
+            if (c == '\n' || c == '\r') {
+                safe_text[o++] = ' ';
+            } else {
+                safe_text[o++] = c;
+            }
+        }
+        safe_text[o] = '\0';
+    }
+
+    f = fopen(out_pdf, "wb");
+    if (f == NULL) {
+        free(safe_text);
+        return -1;
+    }
+
+    {
+        char content[8192];
+        int clen;
+        long xref;
+
+        snprintf(content,
+                 sizeof(content),
+                 "BT /F1 12 Tf 72 760 Td (%s - %s) Tj T* (%s) Tj ET\n",
+                 title,
+                 author,
+                 safe_text);
+        clen = (int)strlen(content);
+
+        fprintf(f, "%%PDF-1.4\n");
+        fprintf(f, "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n");
+        fprintf(f, "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n");
+        fprintf(f, "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n");
+        fprintf(f, "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n");
+        fprintf(f, "5 0 obj << /Length %d >> stream\n%sendstream endobj\n", clen, content);
+        xref = ftell(f);
+        fprintf(f,
+                "xref\n0 6\n"
+                "0000000000 65535 f \n"
+                "0000000010 00000 n \n"
+                "0000000060 00000 n \n"
+                "0000000117 00000 n \n"
+                "0000000243 00000 n \n"
+                "0000000313 00000 n \n"
+                "trailer << /Size 6 /Root 1 0 R >>\n"
+                "startxref\n%ld\n%%%%EOF\n",
+                xref);
+    }
+
+    fclose(f);
+    free(safe_text);
+    return 0;
+}
+
 int bw_detect_pdf_metadata(const char *in_pdf,
                            char *title_out,
                            size_t title_out_size,
@@ -631,85 +1184,80 @@ int bw_detect_pdf_metadata(const char *in_pdf,
 }
 
 static int convert_epub_to_pdf_internal(const char *in_epub, const char *out_pdf) {
-    FILE *f;
-    const char *stub =
-        "%PDF-1.4\n"
-        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
-        "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n"
-        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
-        "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
-        "5 0 obj << /Length 74 >> stream\n"
-        "BT /F1 16 Tf 72 720 Td (ByteWheel internal EPUB->PDF converter) Tj T*\n"
-        "(Content export is in active development.) Tj ET\n"
-        "endstream endobj\n"
-        "xref\n0 6\n0000000000 65535 f \n0000000010 00000 n \n0000000060 00000 n \n0000000117 00000 n \n0000000243 00000 n \n0000000313 00000 n \n"
-        "trailer << /Size 6 /Root 1 0 R >>\nstartxref\n452\n%%EOF\n";
+    char title[TITLE_MAX];
+    char author[AUTHOR_MAX];
+    char text[8192];
 
     if (in_epub == NULL || out_pdf == NULL) {
         return -1;
     }
 
-    (void)in_epub;
-
-    f = fopen(out_pdf, "wb");
-    if (f == NULL) {
-        return -1;
+    if (extract_epub_text_for_internal_pdf(in_epub,
+                                           title,
+                                           sizeof(title),
+                                           author,
+                                           sizeof(author),
+                                           text,
+                                           sizeof(text)) != 0) {
+        copy_safe(title, sizeof(title), "EPUB Document");
+        copy_safe(author, sizeof(author), "Unknown Author");
+        copy_safe(text,
+                  sizeof(text),
+                  "ByteWheel internal EPUB->PDF converter extracted limited text for this file.");
     }
 
-    if (fwrite(stub, 1, strlen(stub), f) != strlen(stub)) {
-        fclose(f);
-        return -1;
-    }
-
-    fclose(f);
-    return 0;
+    return write_simple_pdf_with_text(out_pdf, title, author, text);
 }
 
 static int convert_pdf_to_epub_internal(const char *in_pdf,
                                         const char *out_epub,
                                         BwPdfToEpubInfo *info_out) {
     unsigned char *xhtml = NULL;
-    size_t xhtml_len;
-    const char *tpl_prefix =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n"
-        "<head><title>";
-    const char *tpl_mid =
-        "</title></head>\n"
-        "<body><h1>";
-    const char *tpl_mid2 =
-        "</h1><p>This EPUB was generated by ByteWheel internal PDF->EPUB converter.</p>"
-        "<p>Full native text extraction is in active development.</p>"
-        "</body></html>\n";
+    size_t xhtml_len = 0;
     char title[256];
     char author[256];
+    LineList lines;
 
     if (in_pdf == NULL || out_epub == NULL) {
         return -1;
     }
+
+    memset(&lines, 0, sizeof(lines));
 
     if (detect_pdf_metadata(in_pdf, title, sizeof(title), author, sizeof(author)) != 0) {
         copy_safe(title, sizeof(title), "Converted PDF");
         copy_safe(author, sizeof(author), "Unknown Author");
     }
 
-    xhtml_len = strlen(tpl_prefix) + strlen(title) + strlen(tpl_mid) + strlen(title) + strlen(tpl_mid2);
-    xhtml = (unsigned char *)malloc(xhtml_len + 1);
+    if (extract_pdf_text_lines_internal(in_pdf, &lines) != 0) {
+        lines.count = 0;
+    } else {
+        size_t i;
+        size_t o = 0;
+
+        for (i = 0; i < lines.count; ++i) {
+            normalize_line_ascii_inplace(lines.items[i]);
+            if (!line_has_alpha(lines.items[i])) {
+                free(lines.items[i]);
+                continue;
+            }
+            if (o != i) {
+                lines.items[o] = lines.items[i];
+            }
+            o++;
+        }
+        lines.count = o;
+    }
+
+    xhtml = build_epub_xhtml_from_lines(&lines, title, &xhtml_len);
     if (xhtml == NULL) {
+        line_list_free(&lines);
         return -1;
     }
 
-    snprintf((char *)xhtml,
-             xhtml_len + 1,
-             "%s%s%s%s%s",
-             tpl_prefix,
-             title,
-             tpl_mid,
-             title,
-             tpl_mid2);
-
-    if (write_epub_archive(out_epub, title, author, xhtml, strlen((char *)xhtml)) != 0) {
+    if (write_epub_archive(out_epub, title, author, xhtml, xhtml_len) != 0) {
         free(xhtml);
+        line_list_free(&lines);
         return -1;
     }
 
@@ -720,6 +1268,7 @@ static int convert_pdf_to_epub_internal(const char *in_pdf,
     }
 
     free(xhtml);
+    line_list_free(&lines);
     return 0;
 }
 
