@@ -31,6 +31,8 @@ typedef struct {
     char title[TITLE_MAX];
     char author[AUTHOR_MAX];
     char path[PATH_MAX_LEN];
+    char source_path[PATH_MAX_LEN];
+    char source_sig[41];
     char last_cfi[CFI_MAX];
     Bookmark bookmarks[MAX_BOOKMARKS];
     size_t bookmark_count;
@@ -56,6 +58,19 @@ int library_add_book(Library *lib,
                      const char *path,
                      const char *title,
                      const char *author);
+
+int library_add_book_ex(Library *lib,
+                        const char *id,
+                        const char *path,
+                        const char *title,
+                        const char *author,
+                        const char *source_path,
+                        const char *source_sig);
+
+BookRecord *library_find_by_source_path(Library *lib, const char *source_path);
+BookRecord *library_find_by_source_sig(Library *lib, const char *source_sig);
+
+int library_remove_book(Library *lib, size_t index);
 
 int library_set_last_cfi(Library *lib, const char *book_id, const char *cfi);
 int library_add_bookmark(Library *lib,

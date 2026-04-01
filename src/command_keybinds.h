@@ -2,7 +2,7 @@
 #define COMMAND_KEYBINDS_H
 
 static const char *const BW_LIBRARY_COMMAND_WORDS[] = {
-    "help", "h", "add", "a", "list", "l", "open", "o", "marks", "m", "keybinds", "quit", "q", "exit"
+    "help", "h", "add", "a", "remove", "rm", "del", "convert", "list", "l", "open", "o", "marks", "m", "keybinds", "quit", "q", "exit"
 };
 
 static const char *const BW_READER_COMMAND_WORDS[] = {
@@ -14,7 +14,7 @@ static const char *const BW_READER_COMMAND_WORDS[] = {
 };
 
 static const char *const BW_GUI_COMMAND_WORDS[] = {
-    "help", "h", "add", "a", "list", "l", "open", "o", "marks", "m", "quit", "q", "exit",
+    "help", "h", "add", "a", "remove", "rm", "del", "convert", "list", "l", "open", "o", "marks", "m", "quit", "q", "exit",
     "show", "s", "more", "z", "next", "n", "f", "right", "prev", "p", "left", "up", "down",
     "goto", "g", "page", "pg", "where", "w", "mark", "b", "jump", "j", "ml", "toc", "t",
     "index", "ix", "i", "links", "ln", "images", "img", "v", "scroll", "sc", "mouse", "ms",
@@ -26,7 +26,7 @@ static const char *const BW_GUI_COMMAND_WORDS[] = {
 #define BW_GUI_COMMAND_WORD_COUNT (sizeof(BW_GUI_COMMAND_WORDS) / sizeof(BW_GUI_COMMAND_WORDS[0]))
 
 #define BW_GUI_LIBRARY_KEYBINDS \
-    "Arrows select | Enter open | A file picker | T TOC | I index | / command | 1 light 2 dark 3 system | Q quit"
+    "Arrows select | Enter open | A file picker | Del remove | T TOC | I index | / command | 1 light 2 dark 3 system | Q quit"
 
 #define BW_GUI_READER_KEYBINDS \
     "Left/Right page | Up/Down chapter | L links | V images | T TOC | I index | B/J/M marks | / command | Esc library"

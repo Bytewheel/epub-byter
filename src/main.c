@@ -32,7 +32,7 @@
 #include <sixel.h>
 #endif
 
-#define INPUT_MAX 2048
+#define INPUT_MAX 8192
 #define CLI_DEFAULT_PAGE_COLS 78
 #define CLI_DEFAULT_PAGE_LINES 22
 #define CLI_LINK_PICKER_LIMIT 128
@@ -572,6 +572,95 @@ static char *normalize_arg(char *s) {
     }
 
     return s;
+}
+
+static char *next_arg_token(char **cursor) {
+    char *p;
+    char *start;
+
+    if (cursor == NULL || *cursor == NULL) {
+        return NULL;
+    }
+
+    p = *cursor;
+    while (*p != '\0' && isspace((unsigned char)*p)) {
+        p++;
+    }
+
+    if (*p == '\0') {
+        *cursor = p;
+        return NULL;
+    }
+
+    if (*p == '"' || *p == '\'') {
+        char quote = *p;
+        p++;
+        start = p;
+        while (*p != '\0' && *p != quote) {
+            p++;
+        }
+        if (*p == quote) {
+            *p = '\0';
+            p++;
+        }
+        while (*p != '\0' && isspace((unsigned char)*p)) {
+            p++;
+        }
+        *cursor = p;
+        return start;
+    }
+
+    start = p;
+    while (*p != '\0' && !isspace((unsigned char)*p)) {
+        p++;
+    }
+    if (*p != '\0') {
+        *p = '\0';
+        p++;
+    }
+    while (*p != '\0' && isspace((unsigned char)*p)) {
+        p++;
+    }
+    *cursor = p;
+    return start;
+}
+
+static int parse_convert_tokens(char *args,
+                                char *mode_out,
+                                size_t mode_out_size,
+                                char *in_out,
+                                size_t in_out_size,
+                                char *out_out,
+                                size_t out_out_size) {
+    char *cursor;
+    char *mode;
+    char *in_path;
+    char *out_path;
+    char *extra;
+
+    if (args == NULL || mode_out == NULL || mode_out_size == 0 || in_out == NULL || in_out_size == 0 ||
+        out_out == NULL || out_out_size == 0) {
+        return -1;
+    }
+
+    mode_out[0] = '\0';
+    in_out[0] = '\0';
+    out_out[0] = '\0';
+
+    cursor = args;
+    mode = next_arg_token(&cursor);
+    in_path = next_arg_token(&cursor);
+    out_path = next_arg_token(&cursor);
+    extra = next_arg_token(&cursor);
+
+    if (mode == NULL || in_path == NULL || out_path == NULL || extra != NULL) {
+        return -1;
+    }
+
+    copy_safe(mode_out, mode_out_size, mode);
+    copy_safe(in_out, in_out_size, in_path);
+    copy_safe(out_out, out_out_size, out_path);
+    return 0;
 }
 
 static int is_integer_string(const char *s) {
@@ -2126,7 +2215,7 @@ static int cli_history_push(CliHistory *h, const char *line) {
 }
 
 static void cli_prompt_redraw(const char *prompt, const char *line) {
-    printf("\r%s%s\x1b[K", prompt != NULL ? prompt : "", line != NULL ? line : "");
+    printf("\r\x1b[2K%s%s", prompt != NULL ? prompt : "", line != NULL ? line : "");
     fflush(stdout);
 }
 
@@ -2294,12 +2383,12 @@ static int cli_complete_library_input(const char *line,
                                       char *out,
                                       size_t out_size,
                                       void *userdata) {
+    Library *lib = (Library *)userdata;
     char local[INPUT_MAX];
     char expanded_arg[PATH_MAX_LEN];
     char *trimmed;
     char *space;
     (void)cursor;
-    (void)userdata;
 
     if (line == NULL || out == NULL || out_size == 0) {
         return 0;
@@ -2345,7 +2434,64 @@ static int cli_complete_library_input(const char *line,
         }
     }
 
+    if ((strcmp(trimmed, "remove") == 0 || strcmp(trimmed, "rm") == 0 || strcmp(trimmed, "del") == 0 ||
+         strcmp(trimmed, "marks") == 0 || strcmp(trimmed, "m") == 0 ||
+         strcmp(trimmed, "open") == 0 || strcmp(trimmed, "o") == 0) &&
+        space[0] != '\0' && lib != NULL) {
+        size_t i;
+        size_t max_match = 0;
+        char match[41];
+
+        match[0] = '\0';
+        for (i = 0; i < lib->count; ++i) {
+            const char *id = lib->books[i].id;
+            size_t n = strlen(space);
+            if (strncmp(id, space, n) == 0 && strlen(id) > max_match) {
+                max_match = strlen(id);
+                copy_safe(match, sizeof(match), id);
+            }
+        }
+        if (match[0] != '\0') {
+            snprintf(out, out_size, "%s %s", trimmed, match);
+            return strcmp(out, line) != 0;
+        }
+    }
+
     return 0;
+}
+
+static int library_selector_to_full_id(const Library *lib,
+                                       const char *selector,
+                                       char *out,
+                                       size_t out_size) {
+    size_t i;
+    size_t n;
+
+    if (lib == NULL || selector == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    if (selector[0] == '\0') {
+        return 0;
+    }
+
+    if (is_integer_string(selector)) {
+        return 0;
+    }
+
+    n = strlen(selector);
+    for (i = 0; i < lib->count; ++i) {
+        if (strncmp(lib->books[i].id, selector, n) == 0) {
+            copy_safe(out, out_size, lib->books[i].id);
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int library_is_mode_token(const char *text) {
+    return text != NULL && (strcmp(text, "epub2pdf") == 0 || strcmp(text, "pdf2epub") == 0);
 }
 
 static int cli_complete_reader_input(const char *line,
@@ -2484,22 +2630,30 @@ static int cli_readline_with_history(const char *prompt,
 
             if (ch == 127 || ch == 8) {
                 if (cursor > 0 && len > 0) {
-                    memmove(out + cursor - 1,
-                            out + cursor,
-                            len - cursor + 1);
-                    cursor--;
-                    len--;
+                    if (cursor == len) {
+                        cursor--;
+                        len--;
+                        out[len] = '\0';
+                        printf("\b \b");
+                        fflush(stdout);
+                    } else {
+                        memmove(out + cursor - 1,
+                                out + cursor,
+                                len - cursor + 1);
+                        cursor--;
+                        len--;
+                        cli_prompt_redraw(prompt, out);
+                        if (cursor < len) {
+                            printf("\r%s%s", prompt, out);
+                            if (len - cursor > 0) {
+                                printf("\x1b[%zuD", len - cursor);
+                            }
+                            fflush(stdout);
+                        }
+                    }
                 }
                 browsing_history = 0;
                 hist_pos = history != NULL ? history->count : 0;
-                cli_prompt_redraw(prompt, out);
-                if (cursor < len) {
-                    printf("\r%s%s", prompt, out);
-                    if (len - cursor > 0) {
-                        printf("\x1b[%zuD", len - cursor);
-                    }
-                    fflush(stdout);
-                }
                 continue;
             }
 
@@ -2631,22 +2785,24 @@ static int cli_readline_with_history(const char *prompt,
                         out[cursor] = (char)ch;
                         len++;
                         cursor++;
+                        cli_prompt_redraw(prompt, out);
+                        if (cursor < len) {
+                            printf("\r%s%s", prompt, out);
+                            if (len - cursor > 0) {
+                                printf("\x1b[%zuD", len - cursor);
+                            }
+                            fflush(stdout);
+                        }
                     } else {
                         out[len++] = (char)ch;
                         out[len] = '\0';
                         cursor = len;
+                        putchar(ch);
+                        fflush(stdout);
                     }
                 }
                 browsing_history = 0;
                 hist_pos = history != NULL ? history->count : 0;
-                cli_prompt_redraw(prompt, out);
-                if (cursor < len) {
-                    printf("\r%s%s", prompt, out);
-                    if (len - cursor > 0) {
-                        printf("\x1b[%zuD", len - cursor);
-                    }
-                    fflush(stdout);
-                }
             }
         }
     }
@@ -3943,7 +4099,9 @@ static int reader_session(Library *lib, const char *book_id) {
 static void print_main_help(void) {
     printf("Library commands:\n");
     printf("  help|h                   Show this help\n");
-    printf("  add|a <epub_path>        Add EPUB to library\n");
+    printf("  add|a <epub/pdf_path>    Add EPUB/PDF to library (PDF converts)\n");
+    printf("  remove|rm <book_id|index> Remove a book from library\n");
+    printf("  convert <epub2pdf|pdf2epub> <in> <out>  Convert formats\n");
     printf("  list|l                   List books in library\n");
     printf("  open|o <book_id|index>   Open book for reading\n");
     printf("  marks|m <book_id|index>  List bookmarks for a book\n");
@@ -4031,6 +4189,33 @@ int main(int argc, char **argv) {
                 size_t room = sizeof(line) - (size_t)(args - line);
                 copy_safe(args, room, expanded_arg);
             }
+
+            if (strcmp(cmd, "convert") == 0) {
+                char mode[32];
+                char in_arg[PATH_MAX_LEN];
+                char out_arg[PATH_MAX_LEN];
+                char in_exp[PATH_MAX_LEN];
+                char out_exp[PATH_MAX_LEN];
+
+                if (parse_convert_tokens(args,
+                                         mode,
+                                         sizeof(mode),
+                                         in_arg,
+                                         sizeof(in_arg),
+                                         out_arg,
+                                         sizeof(out_arg)) == 0 &&
+                    library_is_mode_token(mode)) {
+                    if (library_expand_user_path(in_arg, in_exp, sizeof(in_exp)) == 0 &&
+                        library_expand_user_path(out_arg, out_exp, sizeof(out_exp)) == 0) {
+                        snprintf(args,
+                                 INPUT_MAX - (size_t)(args - line),
+                                 "%s \"%s\" \"%s\"",
+                                 mode,
+                                 in_exp,
+                                 out_exp);
+                    }
+                }
+            }
         }
 
         if (cmd_is(cmd, "help", "h", NULL, NULL)) {
@@ -4054,7 +4239,7 @@ int main(int argc, char **argv) {
             int already_exists = 0;
 
             if (args[0] == '\0') {
-                printf("Usage: add <epub_path>\n");
+                printf("Usage: add <epub/pdf_path>\n");
                 continue;
             }
 
@@ -4063,7 +4248,7 @@ int main(int argc, char **argv) {
                                       &book,
                                       &chapter_count,
                                       &already_exists) != 0) {
-                printf("Failed to parse EPUB or save to library: '%s'.\n", args);
+                printf("Failed to parse EPUB/PDF or save to library: '%s'.\n", args);
                 continue;
             }
 
@@ -4081,12 +4266,92 @@ int main(int argc, char **argv) {
             continue;
         }
 
+        if (cmd_is(cmd, "remove", "rm", "del", NULL)) {
+            BookRecord removed;
+            char full_id[41];
+
+            if (args[0] == '\0') {
+                printf("Usage: remove <book_id|index>\n");
+                continue;
+            }
+
+            if (library_selector_to_full_id(library, args, full_id, sizeof(full_id))) {
+                copy_safe(args, INPUT_MAX - (size_t)(args - line), full_id);
+            }
+
+            if (is_integer_string(args)) {
+                unsigned long idx = strtoul(args, NULL, 10);
+                if (idx >= 1 && idx <= library->count) {
+                    const BookRecord *b = &library->books[idx - 1];
+                    copy_safe(args, INPUT_MAX - (size_t)(args - line), b->id);
+                }
+            }
+
+            if (library_remove_book_selector(library, args, &removed) != 0) {
+                printf("Failed to remove book: %s\n", args);
+                continue;
+            }
+
+            printf("Removed '%s' (%s)\n", removed.title, removed.id);
+            if (library->count == 0) {
+                printf("Library is now empty.\n");
+            }
+            continue;
+        }
+
+        if (strcmp(cmd, "convert") == 0) {
+            char mode[32];
+            char in_path[PATH_MAX_LEN];
+            char out_path[PATH_MAX_LEN];
+
+            mode[0] = '\0';
+            in_path[0] = '\0';
+            out_path[0] = '\0';
+
+            if (parse_convert_tokens(args,
+                                     mode,
+                                     sizeof(mode),
+                                     in_path,
+                                     sizeof(in_path),
+                                     out_path,
+                                     sizeof(out_path)) != 0) {
+                printf("Usage: convert <epub2pdf|pdf2epub> <in> <out>\n");
+                continue;
+            }
+
+            if (strcmp(mode, "epub2pdf") == 0) {
+                if (library_convert_epub_to_pdf(in_path, out_path) != 0) {
+                    printf("Conversion failed.\n");
+                } else {
+                    printf("Converted EPUB -> PDF: %s\n", out_path);
+                }
+                continue;
+            }
+
+            if (strcmp(mode, "pdf2epub") == 0) {
+                if (library_convert_pdf_to_epub(in_path, out_path) != 0) {
+                    printf("Conversion failed.\n");
+                } else {
+                    printf("Converted PDF -> EPUB: %s\n", out_path);
+                }
+                continue;
+            }
+
+            printf("Unknown conversion mode: %s\n", mode);
+            continue;
+        }
+
         if (cmd_is(cmd, "open", "o", NULL, NULL)) {
             BookRecord *book;
+            char full_id[41];
 
             if (args[0] == '\0') {
                 printf("Usage: open <book_id|index>\n");
                 continue;
+            }
+
+            if (library_selector_to_full_id(library, args, full_id, sizeof(full_id))) {
+                copy_safe(args, INPUT_MAX - (size_t)(args - line), full_id);
             }
 
             book = library_select_book(library, args);
@@ -4101,10 +4366,15 @@ int main(int argc, char **argv) {
 
         if (cmd_is(cmd, "marks", "m", NULL, NULL)) {
             BookRecord *book;
+            char full_id[41];
 
             if (args[0] == '\0') {
                 printf("Usage: marks <book_id|index>\n");
                 continue;
+            }
+
+            if (library_selector_to_full_id(library, args, full_id, sizeof(full_id))) {
+                copy_safe(args, INPUT_MAX - (size_t)(args - line), full_id);
             }
 
             book = library_select_book(library, args);

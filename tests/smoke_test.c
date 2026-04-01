@@ -141,6 +141,8 @@ int main(void) {
     expect_str_eq(book->title, "Title|One", "reload title");
     expect_str_eq(book->author, "Author\\Name", "reload author");
     expect_str_eq(book->last_cfi, "epubcfi(/6/2!/4:123)", "reload last cfi");
+    expect_str_eq(book->source_path, "/tmp/sample-book.epub", "reload source path default");
+    expect_str_eq(book->source_sig, "", "reload source sig default");
     expect_size_eq(book->bookmark_count, 1, "reload bookmark count");
     expect_str_eq(book->bookmarks[0].name, "mark|one", "reload bookmark name");
     expect_str_eq(book->bookmarks[0].cfi, "chapter:3:offset:77", "reload bookmark cfi");
@@ -155,6 +157,14 @@ int main(void) {
     expect_true(selected != NULL, "library_select_book by id");
     if (selected != NULL) {
         expect_str_eq(selected->path, "/tmp/sample-book.epub", "select by id path");
+    }
+
+    {
+        BookRecord removed;
+        expect_int_eq(library_remove_book_selector(loaded, "book-001", &removed),
+                      0,
+                      "library_remove_book_selector by id");
+        expect_size_eq(loaded->count, 0, "library count after remove");
     }
 
     pos.chapter = 3;

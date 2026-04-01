@@ -159,11 +159,45 @@ BookRecord *library_find_by_path(Library *lib, const char *path) {
     return NULL;
 }
 
-int library_add_book(Library *lib,
-                     const char *id,
-                     const char *path,
-                     const char *title,
-                     const char *author) {
+BookRecord *library_find_by_source_path(Library *lib, const char *source_path) {
+    size_t i;
+
+    if (lib == NULL || source_path == NULL || source_path[0] == '\0') {
+        return NULL;
+    }
+
+    for (i = 0; i < lib->count; ++i) {
+        if (strcmp(lib->books[i].source_path, source_path) == 0) {
+            return &lib->books[i];
+        }
+    }
+
+    return NULL;
+}
+
+BookRecord *library_find_by_source_sig(Library *lib, const char *source_sig) {
+    size_t i;
+
+    if (lib == NULL || source_sig == NULL || source_sig[0] == '\0') {
+        return NULL;
+    }
+
+    for (i = 0; i < lib->count; ++i) {
+        if (strcmp(lib->books[i].source_sig, source_sig) == 0) {
+            return &lib->books[i];
+        }
+    }
+
+    return NULL;
+}
+
+int library_add_book_ex(Library *lib,
+                        const char *id,
+                        const char *path,
+                        const char *title,
+                        const char *author,
+                        const char *source_path,
+                        const char *source_sig) {
     BookRecord *book;
 
     if (lib == NULL || id == NULL || path == NULL || title == NULL || author == NULL) {
@@ -171,6 +205,14 @@ int library_add_book(Library *lib,
     }
 
     if (library_find_by_id(lib, id) != NULL || library_find_by_path(lib, path) != NULL) {
+        return 1;
+    }
+
+    if (source_path != NULL && source_path[0] != '\0' && library_find_by_source_path(lib, source_path) != NULL) {
+        return 1;
+    }
+
+    if (source_sig != NULL && source_sig[0] != '\0' && library_find_by_source_sig(lib, source_sig) != NULL) {
         return 1;
     }
 
@@ -185,8 +227,38 @@ int library_add_book(Library *lib,
     copy_safe(book->title, sizeof(book->title), title);
     copy_safe(book->author, sizeof(book->author), author);
     copy_safe(book->last_cfi, sizeof(book->last_cfi), "chapter:0");
+    if (source_path != NULL) {
+        copy_safe(book->source_path, sizeof(book->source_path), source_path);
+    }
+    if (source_sig != NULL) {
+        copy_safe(book->source_sig, sizeof(book->source_sig), source_sig);
+    }
 
     lib->count++;
+    return 0;
+}
+
+int library_add_book(Library *lib,
+                     const char *id,
+                     const char *path,
+                     const char *title,
+                     const char *author) {
+    return library_add_book_ex(lib, id, path, title, author, NULL, NULL);
+}
+
+int library_remove_book(Library *lib, size_t index) {
+    size_t i;
+
+    if (lib == NULL || index >= lib->count) {
+        return -1;
+    }
+
+    for (i = index; i + 1 < lib->count; ++i) {
+        lib->books[i] = lib->books[i + 1];
+    }
+
+    memset(&lib->books[lib->count - 1], 0, sizeof(lib->books[lib->count - 1]));
+    lib->count--;
     return 0;
 }
 
@@ -366,6 +438,17 @@ int library_load(Library *lib) {
                 copy_safe(book->title, sizeof(book->title), fields[3]);
                 copy_safe(book->author, sizeof(book->author), fields[4]);
                 copy_safe(book->last_cfi, sizeof(book->last_cfi), fields[5]);
+                if (n >= 7) {
+                    copy_safe(book->source_path, sizeof(book->source_path), fields[6]);
+                }
+                if (n >= 8) {
+                    copy_safe(book->source_sig, sizeof(book->source_sig), fields[7]);
+                }
+
+                if (book->source_path[0] == '\0') {
+                    copy_safe(book->source_path, sizeof(book->source_path), book->path);
+                }
+
                 lib->count++;
             }
             continue;
@@ -431,6 +514,10 @@ int library_save(const Library *lib) {
             write_escaped(f, book->author) != 0 ||
             fputc('|', f) == EOF ||
             write_escaped(f, book->last_cfi) != 0 ||
+            fputc('|', f) == EOF ||
+            write_escaped(f, book->source_path) != 0 ||
+            fputc('|', f) == EOF ||
+            write_escaped(f, book->source_sig) != 0 ||
             fputc('\n', f) == EOF) {
             fclose(f);
             return -1;
@@ -490,6 +577,9 @@ void library_print(const Library *lib) {
         printf("     Author: %s\n", book->author);
         printf("     ID: %s\n", book->id);
         printf("     Path: %s\n", book->path);
+        if (book->source_path[0] != '\0') {
+            printf("     Source: %s\n", book->source_path);
+        }
         printf("     Last Spot: %s\n", book->last_cfi[0] ? book->last_cfi : "(none)");
         printf("     Bookmarks: %zu\n", book->bookmark_count);
     }

@@ -51,6 +51,9 @@ endif()
 add_executable(bytewheel_ereader src/main.c)
 target_link_libraries(bytewheel_ereader PRIVATE bytewheel_core)
 
+add_executable(bytewheel_convert src/convert_main.c)
+target_link_libraries(bytewheel_convert PRIVATE bytewheel_core)
+
 if(BYTEWHEEL_ENABLE_SIXEL)
   if(WIN32)
     message(FATAL_ERROR "BYTEWHEEL_ENABLE_SIXEL is currently supported on non-Windows builds only")

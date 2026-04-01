@@ -190,6 +190,19 @@ typedef struct {
 static int starts_with_literal(const char *text, const char *prefix);
 static int heading_level_from_line(const char *line_text);
 static int is_horizontal_rule_line(const char *line_text);
+static int match_book_id_prefix(const Library *lib,
+                                const char *prefix,
+                                char *out,
+                                size_t out_size);
+static int is_integer_string(const char *s);
+static char *next_arg_token(char **cursor);
+static int parse_convert_tokens(char *args,
+                                char *mode_out,
+                                size_t mode_out_size,
+                                char *in_out,
+                                size_t in_out_size,
+                                char *out_out,
+                                size_t out_out_size);
 
 static void copy_safe(char *dst, size_t dst_size, const char *src) {
     if (dst == NULL || dst_size == 0) {
@@ -258,6 +271,21 @@ static int has_epub_ext(const char *name) {
     }
 
     return CASECMP(dot, ".epub") == 0;
+}
+
+static int has_pdf_ext(const char *name) {
+    const char *dot;
+
+    if (name == NULL) {
+        return 0;
+    }
+
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+
+    return CASECMP(dot, ".pdf") == 0;
 }
 
 static void join_path(const char *dir, const char *name, char *out, size_t out_size) {
@@ -843,7 +871,7 @@ static void build_command_hint(GuiScreen context_screen,
     if (context_screen == GUI_LIBRARY || context_screen == GUI_FILE_PICKER) {
         copy_safe(out,
                   out_size,
-                  "Library: help, add <path>, list, open <id|index>, marks <id|index>, keybinds, quit");
+                  "Library: help, add <path>, remove <id|index>, convert <mode> <in> <out>, list, open <id|index>, marks <id|index>, keybinds, quit");
         return;
     }
 
@@ -1677,6 +1705,9 @@ static void reader_clear_cache(GuiState *st) {
 static int open_image_view(GuiState *st, int idx);
 static int open_image_picker(GuiState *st);
 static int open_link_picker(GuiState *st);
+static int add_book_from_path_preview(GuiState *st, const char *path_raw);
+static int remove_book_by_selector(GuiState *st, const char *selector);
+static void update_library_selection_after_remove(GuiState *st);
 static void clear_image_texture(GuiState *st);
 static void clear_hover_cover_texture(GuiState *st);
 static int build_hover_cover_texture(GuiState *st, int book_idx);
@@ -1849,7 +1880,7 @@ static int add_book_from_path_quick(GuiState *st, const char *path_raw) {
     }
 
     if (library_add_epub_path(st->lib, path, &book, &chapter_count, &already_exists) != 0) {
-        set_status(st, "Could not add EPUB path");
+        set_status(st, "Could not add EPUB/PDF path");
         return -1;
     }
 
@@ -1860,6 +1891,8 @@ static int add_book_from_path_quick(GuiState *st, const char *path_raw) {
             st->hover_book = (int)selected_idx;
         }
     }
+
+    update_library_selection_after_remove(st);
 
     clear_hover_cover_texture(st);
 
@@ -1886,6 +1919,77 @@ static int add_book_from_path_preview(GuiState *st, const char *path_raw) {
         (void)build_hover_cover_texture(st, st->selected);
     }
 
+    return 0;
+}
+
+static void update_library_selection_after_remove(GuiState *st) {
+    if (st == NULL) {
+        return;
+    }
+
+    if (st->selected < 0) {
+        st->selected = 0;
+    }
+
+    if (st->lib->count == 0) {
+        st->selected = 0;
+        st->hover_book = -1;
+        st->list_scroll = 0;
+        return;
+    }
+
+    if ((size_t)st->selected >= st->lib->count) {
+        st->selected = (int)st->lib->count - 1;
+    }
+
+    if (st->list_scroll > st->selected) {
+        st->list_scroll = st->selected;
+    }
+    if (st->list_scroll < 0) {
+        st->list_scroll = 0;
+    }
+
+    st->hover_book = st->selected;
+}
+
+static int remove_book_by_selector(GuiState *st, const char *selector) {
+    BookRecord removed;
+    char full_id[41];
+
+    if (st == NULL || selector == NULL || selector[0] == '\0') {
+        return -1;
+    }
+
+    copy_safe(full_id, sizeof(full_id), selector);
+    if (match_book_id_prefix(st->lib, selector, full_id, sizeof(full_id))) {
+        selector = full_id;
+    } else if (is_integer_string(selector)) {
+        unsigned long idx = strtoul(selector, NULL, 10);
+        if (idx >= 1 && idx <= st->lib->count) {
+            selector = st->lib->books[idx - 1].id;
+        }
+    }
+
+    if (library_remove_book_selector(st->lib, selector, &removed) != 0) {
+        set_status(st, "Book not found or remove failed");
+        return -1;
+    }
+
+    if (st->has_runtime && st->runtime.book != NULL && strcmp(st->runtime.book->id, removed.id) == 0) {
+        clear_image_texture(st);
+        reader_clear_cache(st);
+        st->has_runtime = 0;
+        st->screen = GUI_LIBRARY;
+    }
+
+    clear_hover_cover_texture(st);
+    update_library_selection_after_remove(st);
+
+    {
+        char msg[256];
+        snprintf(msg, sizeof(msg), "Removed: %s", removed.title);
+        set_status(st, msg);
+    }
     return 0;
 }
 
@@ -1964,7 +2068,7 @@ static int load_picker_entries(GuiState *st, const char *dir) {
                           fd.cFileName);
                 st->picker_entries[count].is_dir = 1;
                 count++;
-            } else if (has_epub_ext(fd.cFileName)) {
+            } else if (has_epub_ext(fd.cFileName) || has_pdf_ext(fd.cFileName)) {
                 join_path(dir, fd.cFileName, st->picker_entries[count].path, sizeof(st->picker_entries[count].path));
                 copy_safe(st->picker_entries[count].name,
                           sizeof(st->picker_entries[count].name),
@@ -2016,7 +2120,7 @@ static int load_picker_entries(GuiState *st, const char *dir) {
                           full_path);
                 st->picker_entries[count].is_dir = 1;
                 count++;
-            } else if (S_ISREG(stbuf.st_mode) && has_epub_ext(de->d_name)) {
+            } else if (S_ISREG(stbuf.st_mode) && (has_epub_ext(de->d_name) || has_pdf_ext(de->d_name))) {
                 copy_safe(st->picker_entries[count].name,
                           sizeof(st->picker_entries[count].name),
                           de->d_name);
@@ -2249,6 +2353,143 @@ static int command_in_word_list(const char *cmd, const char *const *words, size_
     return 0;
 }
 
+static int match_book_id_prefix(const Library *lib,
+                                const char *prefix,
+                                char *out,
+                                size_t out_size) {
+    size_t i;
+    size_t prefix_len;
+    int found = 0;
+    char chosen[41];
+
+    if (lib == NULL || prefix == NULL || out == NULL || out_size == 0) {
+        return 0;
+    }
+
+    prefix_len = strlen(prefix);
+    chosen[0] = '\0';
+    for (i = 0; i < lib->count; ++i) {
+        if (strncmp(lib->books[i].id, prefix, prefix_len) == 0) {
+            if (!found || strlen(lib->books[i].id) > strlen(chosen)) {
+                copy_safe(chosen, sizeof(chosen), lib->books[i].id);
+            }
+            found = 1;
+        }
+    }
+
+    if (!found) {
+        return 0;
+    }
+
+    copy_safe(out, out_size, chosen);
+    return 1;
+}
+
+static int is_integer_string(const char *s) {
+    size_t i;
+
+    if (s == NULL || s[0] == '\0') {
+        return 0;
+    }
+
+    for (i = 0; s[i] != '\0'; ++i) {
+        if (!isdigit((unsigned char)s[i])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static char *next_arg_token(char **cursor) {
+    char *p;
+    char *start;
+
+    if (cursor == NULL || *cursor == NULL) {
+        return NULL;
+    }
+
+    p = *cursor;
+    while (*p != '\0' && isspace((unsigned char)*p)) {
+        p++;
+    }
+
+    if (*p == '\0') {
+        *cursor = p;
+        return NULL;
+    }
+
+    if (*p == '"' || *p == '\'') {
+        char quote = *p;
+        p++;
+        start = p;
+        while (*p != '\0' && *p != quote) {
+            p++;
+        }
+        if (*p == quote) {
+            *p = '\0';
+            p++;
+        }
+        while (*p != '\0' && isspace((unsigned char)*p)) {
+            p++;
+        }
+        *cursor = p;
+        return start;
+    }
+
+    start = p;
+    while (*p != '\0' && !isspace((unsigned char)*p)) {
+        p++;
+    }
+    if (*p != '\0') {
+        *p = '\0';
+        p++;
+    }
+    while (*p != '\0' && isspace((unsigned char)*p)) {
+        p++;
+    }
+    *cursor = p;
+    return start;
+}
+
+static int parse_convert_tokens(char *args,
+                                char *mode_out,
+                                size_t mode_out_size,
+                                char *in_out,
+                                size_t in_out_size,
+                                char *out_out,
+                                size_t out_out_size) {
+    char *cursor;
+    char *mode;
+    char *in_path;
+    char *out_path;
+    char *extra;
+
+    if (args == NULL || mode_out == NULL || mode_out_size == 0 || in_out == NULL || in_out_size == 0 ||
+        out_out == NULL || out_out_size == 0) {
+        return -1;
+    }
+
+    mode_out[0] = '\0';
+    in_out[0] = '\0';
+    out_out[0] = '\0';
+
+    cursor = args;
+    mode = next_arg_token(&cursor);
+    in_path = next_arg_token(&cursor);
+    out_path = next_arg_token(&cursor);
+    extra = next_arg_token(&cursor);
+
+    if (mode == NULL || in_path == NULL || out_path == NULL || extra != NULL) {
+        return -1;
+    }
+
+    copy_safe(mode_out, mode_out_size, mode);
+    copy_safe(in_out, in_out_size, in_path);
+    copy_safe(out_out, out_out_size, out_path);
+    return 0;
+}
+
 static int is_library_prompt_context(GuiScreen screen) {
     return screen == GUI_LIBRARY || screen == GUI_FILE_PICKER;
 }
@@ -2289,8 +2530,62 @@ static int execute_prompt_action(GuiState *st) {
 
     context_screen = st->prompt_return_screen;
 
+    {
+        char expanded[PATH_MAX_LEN];
+        if (st->prompt_action == GUI_PROMPT_COMMAND) {
+            copy_safe(expanded, sizeof(expanded), st->prompt_buffer);
+            trim_spaces(expanded);
+            if (expanded[0] != '\0') {
+                char *cmdx = expanded;
+                char *argx = expanded;
+                while (*argx != '\0' && !isspace((unsigned char)*argx)) {
+                    argx++;
+                }
+                if (*argx != '\0') {
+                    *argx = '\0';
+                    argx++;
+                }
+                trim_spaces(argx);
+                if (strcmp(cmdx, "add") == 0 || strcmp(cmdx, "a") == 0) {
+                    char ex[PATH_MAX_LEN];
+                    if (library_expand_user_path(argx, ex, sizeof(ex)) == 0) {
+                        snprintf(st->prompt_buffer, sizeof(st->prompt_buffer), "%s %s", cmdx, ex);
+                    }
+                } else if (strcmp(cmdx, "convert") == 0) {
+                    char m[32];
+                    char in[PATH_MAX_LEN];
+                    char out[PATH_MAX_LEN];
+                    if (parse_convert_tokens(argx,
+                                             m,
+                                             sizeof(m),
+                                             in,
+                                             sizeof(in),
+                                             out,
+                                             sizeof(out)) == 0 &&
+                        (strcmp(m, "epub2pdf") == 0 || strcmp(m, "pdf2epub") == 0)) {
+                        char in_ex[PATH_MAX_LEN];
+                        char out_ex[PATH_MAX_LEN];
+                        if (library_expand_user_path(in, in_ex, sizeof(in_ex)) == 0 &&
+                            library_expand_user_path(out, out_ex, sizeof(out_ex)) == 0) {
+                            snprintf(st->prompt_buffer,
+                                     sizeof(st->prompt_buffer),
+                                     "convert %s \"%s\" \"%s\"",
+                                     m,
+                                     in_ex,
+                                     out_ex);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (st->prompt_action == GUI_PROMPT_ADD_BOOK) {
         return add_book_from_path_preview(st, st->prompt_buffer);
+    }
+
+    if (st->prompt_action == GUI_PROMPT_NONE) {
+        return -1;
     }
 
     if (st->prompt_action == GUI_PROMPT_BOOKMARK) {
@@ -2380,6 +2675,25 @@ static int execute_prompt_action(GuiState *st) {
             }
         }
 
+        if (strcmp(cmdline, "remove") == 0 || strcmp(cmdline, "rm") == 0 || strcmp(cmdline, "del") == 0) {
+            if (!is_library_prompt_context(context_screen)) {
+                set_status(st, "Remove is library-only");
+                return -1;
+            }
+            if (args[0] == '\0') {
+                char selector[32];
+                snprintf(selector, sizeof(selector), "%d", st->selected + 1);
+                return remove_book_by_selector(st, selector);
+            }
+            {
+                char completed[41];
+                if (match_book_id_prefix(st->lib, args, completed, sizeof(completed))) {
+                    return remove_book_by_selector(st, completed);
+                }
+            }
+            return remove_book_by_selector(st, args);
+        }
+
         if (strcmp(cmdline, "keybinds") == 0) {
             set_status(st,
                        context_screen == GUI_LIBRARY
@@ -2440,10 +2754,52 @@ static int execute_prompt_action(GuiState *st) {
 
         if (strcmp(cmdline, "add") == 0 || strcmp(cmdline, "a") == 0) {
             if (args[0] == '\0') {
-                set_status(st, "Usage: add <epub_path>");
+                set_status(st, "Usage: add <epub/pdf_path>");
                 return -1;
             }
             return add_book_from_path_preview(st, args);
+        }
+
+        if (strcmp(cmdline, "convert") == 0) {
+            char mode[32];
+            char in_path[PATH_MAX_LEN];
+            char out_path[PATH_MAX_LEN];
+
+            mode[0] = '\0';
+            in_path[0] = '\0';
+            out_path[0] = '\0';
+
+            if (parse_convert_tokens(args,
+                                     mode,
+                                     sizeof(mode),
+                                     in_path,
+                                     sizeof(in_path),
+                                     out_path,
+                                     sizeof(out_path)) != 0) {
+                set_status(st, "Usage: convert <epub2pdf|pdf2epub> <in> <out>");
+                return -1;
+            }
+
+            if (strcmp(mode, "epub2pdf") == 0) {
+                if (library_convert_epub_to_pdf(in_path, out_path) != 0) {
+                    set_status(st, "Conversion failed");
+                    return -1;
+                }
+                set_status(st, "Converted EPUB -> PDF");
+                return 0;
+            }
+
+            if (strcmp(mode, "pdf2epub") == 0) {
+                if (library_convert_pdf_to_epub(in_path, out_path) != 0) {
+                    set_status(st, "Conversion failed");
+                    return -1;
+                }
+                set_status(st, "Converted PDF -> EPUB");
+                return 0;
+            }
+
+            set_status(st, "Unknown conversion mode");
+            return -1;
         }
 
         if (strcmp(cmdline, "open") == 0 || strcmp(cmdline, "o") == 0) {
@@ -3330,7 +3686,7 @@ static void render_file_picker(GuiState *st) {
 
     draw_gradient_bg(st);
 
-    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Add EPUB - File Picker");
+    draw_text(st->renderer, st->font_title, st->theme.ink, 24, 18, "Add Book - File Picker (EPUB/PDF)");
     draw_text(st->renderer,
               st->font_small,
               st->theme.soft,
@@ -3357,7 +3713,7 @@ static void render_file_picker(GuiState *st) {
                   st->theme.ink,
                   36,
                   140,
-                  "No EPUB files in this folder. Navigate into another directory.");
+                  "No EPUB/PDF files in this folder. Navigate into another directory.");
         render_status_bar(st);
         return;
     }
@@ -4372,6 +4728,19 @@ static void handle_library_key(GuiState *st, SDL_Keycode key, int *running) {
             BookRecord *book = &st->lib->books[st->selected];
             snprintf(msg, sizeof(msg), "Book has %zu bookmarks", book->bookmark_count);
             set_status(st, msg);
+        }
+        return;
+    }
+
+    if (key == SDLK_DELETE || key == SDLK_BACKSPACE) {
+        if (st->lib->count == 0) {
+            set_status(st, "No books in library");
+            return;
+        }
+        {
+            char selector[32];
+            snprintf(selector, sizeof(selector), "%d", st->selected + 1);
+            (void)remove_book_by_selector(st, selector);
         }
         return;
     }

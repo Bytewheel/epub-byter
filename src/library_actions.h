@@ -23,4 +23,14 @@ int library_add_epub_path(Library *lib,
                           size_t *out_chapter_count,
                           int *out_already_exists);
 
+int library_remove_book_selector(Library *lib,
+                                 const char *selector,
+                                 BookRecord *removed_out);
+
+int library_convert_epub_to_pdf(const char *input_path,
+                                const char *output_path);
+
+int library_convert_pdf_to_epub(const char *input_path,
+                                const char *output_path);
+
 #endif
