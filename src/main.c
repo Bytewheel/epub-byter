@@ -854,6 +854,33 @@ static int cli_wait_for_image_view_input(void) {
     }
 }
 
+static const char *runtime_source_chapter(const ReaderRuntime *runtime) {
+    if (runtime == NULL) {
+        return NULL;
+    }
+    if (runtime->doc_type == READER_DOC_PDF) {
+        return "";
+    }
+    if (runtime->pos.chapter >= runtime->epub.chapter_count) {
+        return NULL;
+    }
+    return runtime->epub.chapter_paths[runtime->pos.chapter];
+}
+
+static size_t runtime_total_units(const ReaderRuntime *runtime) {
+    if (runtime == NULL) {
+        return 0;
+    }
+    return reader_runtime_doc_page_count(runtime);
+}
+
+static const char *runtime_unit_label(const ReaderRuntime *runtime) {
+    if (runtime != NULL && runtime->doc_type == READER_DOC_PDF) {
+        return "Page";
+    }
+    return "Chapter";
+}
+
 static const char *display_label_for_link(const EpubLink *link,
                                           const char *context,
                                           char *buf,
@@ -885,6 +912,11 @@ static const char *display_label_for_link(const EpubLink *link,
 }
 
 static int cli_reader_jump_special(Library *lib, ReaderRuntime *runtime, const char *kind) {
+    if (runtime != NULL && runtime->doc_type == READER_DOC_PDF) {
+        printf("Special navigation is not available for native PDF mode yet.\n");
+        return -1;
+    }
+
     if (reader_runtime_open_special(lib, runtime, kind) != 0) {
         if (strcmp(kind, "toc") == 0) {
             printf("No table of contents chapter found.\n");
@@ -1154,6 +1186,11 @@ static int open_cli_link_by_index(Library *lib,
         *navigated_out = 0;
     }
 
+    if (runtime->doc_type == READER_DOC_PDF) {
+        printf("Internal links are not available in native PDF mode yet.\n");
+        return -1;
+    }
+
     href = links[idx].href;
     if (href != NULL &&
         (strstr(href, "://") != NULL || starts_with_prefix_ci(href, "mailto:") || starts_with_prefix_ci(href, "tel:"))) {
@@ -1385,7 +1422,12 @@ static int cli_reader_open_link_picker(Library *lib,
         return -1;
     }
 
-    source_chapter = runtime->epub.chapter_paths[runtime->pos.chapter];
+    if (runtime->doc_type == READER_DOC_PDF) {
+        printf("Link picker is not available for native PDF mode yet.\n");
+        return 0;
+    }
+
+    source_chapter = runtime_source_chapter(runtime);
     scope = scope_state != NULL ? *scope_state : LINK_SCOPE_PAGE;
 
     if (reader_runtime_collect_links(lib,
@@ -1398,7 +1440,8 @@ static int cli_reader_open_link_picker(Library *lib,
     }
 
     if (link_count == 0) {
-        printf("No hyperlinks found in this chapter.\n");
+        printf("No hyperlinks found in this %s.\n",
+               runtime->doc_type == READER_DOC_PDF ? "PDF page" : "chapter");
         return 0;
     }
 
@@ -1551,6 +1594,11 @@ static int cli_refresh_images(ReaderRuntime *runtime, CliImageCache *cache) {
         return -1;
     }
 
+    if (runtime->doc_type == READER_DOC_PDF) {
+        cache->count = 0;
+        return 0;
+    }
+
     cache->count = 0;
     if (reader_runtime_collect_images(runtime,
                                       cache->entries,
@@ -1570,11 +1618,11 @@ static int cli_show_images(const CliImageCache *cache) {
     }
 
     if (cache->count == 0) {
-        printf("No images in this chapter.\n");
+        printf("No images in this chapter/page.\n");
         return 0;
     }
 
-    printf("\nImages in chapter (%zu):\n", cache->count);
+    printf("\nImages in current chapter/page (%zu):\n", cache->count);
     for (i = 0; i < cache->count; ++i) {
         const EpubImage *img = &cache->entries[i];
         char label_buf[EPUB_IMAGE_LABEL_MAX * 2 + 8];
@@ -2888,9 +2936,10 @@ static int cli_scrollback_set_header(CliScrollback *sb,
 
     snprintf(buf,
              sizeof(buf),
-             "Chapter %zu/%zu | Page %zu/%zu",
+             "%s %zu/%zu | Page %zu/%zu",
+             runtime->doc_type == READER_DOC_PDF ? "Page" : "Chapter",
              runtime->pos.chapter + 1,
-             runtime->epub.chapter_count,
+             runtime_total_units(runtime),
              page_idx + 1,
              page_count);
     if (cli_scrollback_push_line(sb, buf) != 0) {
@@ -3018,7 +3067,7 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
     }
 
     if (cache->count == 0) {
-        printf("No images in this chapter.\n");
+        printf("No images in this chapter/page.\n");
         return 0;
     }
 
@@ -3288,7 +3337,7 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
         g_cli_page_link_map.link_count = link_count;
         copy_safe(g_cli_page_link_map.source_chapter,
                   sizeof(g_cli_page_link_map.source_chapter),
-                  runtime->epub.chapter_paths[runtime->pos.chapter]);
+                  runtime_source_chapter(runtime));
     }
 
     cli_page_dims(&max_lines, &max_cols);
@@ -3315,9 +3364,10 @@ static int print_page(Library *lib, ReaderRuntime *runtime, const char *text, si
     }
 
     printf("\n=== %s ===\n", runtime->book->title);
-    printf("Chapter %zu/%zu | Page %zu/%zu\n",
+    printf("%s %zu/%zu | Page %zu/%zu\n",
+           runtime->doc_type == READER_DOC_PDF ? "Page" : "Chapter",
            runtime->pos.chapter + 1,
-           runtime->epub.chapter_count,
+           runtime_total_units(runtime),
            page_idx + 1,
            page_count);
     printf("----------------------------------------\n");
@@ -3398,8 +3448,9 @@ static int show_current_page_with_scrollback(Library *lib,
         return -1;
     }
 
-    if (runtime->epub.chapter_count == 0) {
-        printf("This EPUB has no readable chapters.\n");
+    if (runtime_total_units(runtime) == 0) {
+        printf("This book has no readable %ss.\n",
+               runtime->doc_type == READER_DOC_PDF ? "page" : "chapter");
         return -1;
     }
 
@@ -3408,13 +3459,17 @@ static int show_current_page_with_scrollback(Library *lib,
                                          &text_len,
                                          NULL,
                                          READER_PAGE_CHARS) != 0) {
-        printf("Failed to read chapter %zu.\n", runtime->pos.chapter + 1);
+        printf("Failed to read %s %zu.\n",
+               runtime->doc_type == READER_DOC_PDF ? "page" : "chapter",
+               runtime->pos.chapter + 1);
         return -1;
     }
 
     if (print_page(lib, runtime, text, text_len) != 0) {
         epub_free_text(text);
-        printf("Failed to paginate chapter %zu.\n", runtime->pos.chapter + 1);
+        printf("Failed to paginate %s %zu.\n",
+               runtime->doc_type == READER_DOC_PDF ? "page" : "chapter",
+               runtime->pos.chapter + 1);
         return -1;
     }
 
@@ -3525,6 +3580,10 @@ static void cli_generate_special_nav_links(Library *lib,
         return;
     }
 
+    if (runtime->doc_type == READER_DOC_PDF) {
+        return;
+    }
+
     if (library_generate_navigation_auto_links(lib,
                                                book,
                                                &runtime->epub,
@@ -3542,11 +3601,11 @@ static void print_reader_help(void) {
     printf("  more|z              Quick view captured scrollback\n");
     printf("  next|n              Next page\n");
     printf("  prev|p              Previous page\n");
-    printf("  f                   Next chapter\n");
-    printf("  b                   Previous chapter\n");
-    printf("  up/down             Previous/next chapter\n");
-    printf("  goto|g <chapter>    Jump to chapter number\n");
-    printf("  page|pg <num>       Jump to page within chapter\n");
+    printf("  f                   Next chapter/page\n");
+    printf("  b                   Previous chapter/page\n");
+    printf("  up/down             Previous/next chapter/page\n");
+    printf("  goto|g <num>        Jump to chapter/page number\n");
+    printf("  page|pg <num>       Jump to page (or chapter page for EPUB)\n");
     printf("  where|w             Show current position\n");
     printf("  mark|m <name>       Save bookmark at current spot\n");
     printf("  marks|ml            List bookmarks for this book\n");
@@ -3571,7 +3630,7 @@ static void print_shared_keybinds_help(void) {
     printf("  /                   Open command input\n");
     printf("  q                   Close current context (image -> page, reader -> library, library -> exit)\n");
     printf("  Left/Right          Previous/next page (reader)\n");
-    printf("  Up/Down             Previous/next chapter in reader; history in CLI prompt\n");
+    printf("  Up/Down             Previous/next chapter/page in reader; history in CLI prompt\n");
     printf("  l / links           Open link picker\n");
     printf("  v / images          Open image picker (page-scoped)\n");
     printf("  t / toc             Open table of contents\n");
@@ -3594,13 +3653,27 @@ static int reader_session(Library *lib, const char *book_id) {
     cli_history_init(&history);
 
     if (reader_runtime_open(lib, book_id, &runtime) != 0) {
-        printf("Failed to open this EPUB book.\n");
+        printf("Failed to open this book.\n");
         return -1;
     }
 
     printf("\nOpened: %s\n", runtime.book->title);
     printf("Author: %s\n", runtime.book->author);
-    printf("Chapters: %zu\n", runtime.epub.chapter_count);
+    if (runtime.doc_type == READER_DOC_PDF) {
+        printf("PDF pages: %zu\n", reader_runtime_doc_page_count(&runtime));
+    } else {
+        printf("Chapters: %zu\n", runtime.epub.chapter_count);
+    }
+
+    if (runtime.doc_type == READER_DOC_PDF && runtime_total_units(&runtime) == 0) {
+        printf("This PDF has no readable pages.\n");
+        return -1;
+    }
+    if (runtime.doc_type == READER_DOC_EPUB && runtime.epub.chapter_count == 0) {
+        printf("This EPUB has no readable chapters.\n");
+        return -1;
+    }
+
     print_reader_help();
 
     image_cache.count = 0;
@@ -3697,7 +3770,12 @@ static int reader_session(Library *lib, const char *book_id) {
 
             cli_page_dims(&max_lines, &max_cols);
             page_count = pagination_page_count(text, text_len, max_lines, max_cols);
-            printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+            if (runtime.doc_type == READER_DOC_PDF) {
+                printf("PDF has %zu page(s). Usage: page <page-number>\n",
+                       reader_runtime_doc_page_count(&runtime));
+            } else {
+                printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+            }
             epub_free_text(text);
             continue;
         }
@@ -3760,11 +3838,17 @@ static int reader_session(Library *lib, const char *book_id) {
             page_idx = pagination_page_index(text, text_len, start, max_lines, max_cols);
             page_count = pagination_page_count(text, text_len, max_lines, max_cols);
 
-            printf("Chapter %zu/%zu, page %zu/%zu\n",
-                   runtime.pos.chapter + 1,
-                   runtime.epub.chapter_count,
-                   page_idx + 1,
-                   page_count);
+            if (runtime.doc_type == READER_DOC_PDF) {
+                printf("Page %zu/%zu\n",
+                       runtime.pos.chapter + 1,
+                       reader_runtime_doc_page_count(&runtime));
+            } else {
+                printf("Chapter %zu/%zu, page %zu/%zu\n",
+                       runtime.pos.chapter + 1,
+                       runtime.epub.chapter_count,
+                       page_idx + 1,
+                       page_count);
+            }
 
             epub_free_text(text);
             continue;
@@ -3792,10 +3876,10 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (strcmp(cmd, "f") == 0) {
             size_t next = runtime.pos.chapter + 1;
-            if (next >= runtime.epub.chapter_count) {
-                printf("Already at last chapter.\n");
+            if (next >= runtime_total_units(&runtime)) {
+                printf("Already at last %s.\n", runtime_unit_label(&runtime));
             } else if (reader_runtime_goto_chapter(lib, &runtime, next) != 0) {
-                printf("Failed to open next chapter.\n");
+                printf("Failed to open next %s.\n", runtime_unit_label(&runtime));
             } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
@@ -3825,19 +3909,22 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (cmd_is(cmd, "goto", "g", NULL, NULL)) {
             if (!is_integer_string(args)) {
-                printf("Usage: goto <chapter-number>\n");
+                printf("Usage: goto <%s-number>\n",
+                       runtime.doc_type == READER_DOC_PDF ? "page" : "chapter");
                 continue;
             }
 
             {
                 unsigned long chapter = strtoul(args, NULL, 10);
-                if (chapter < 1 || chapter > runtime.epub.chapter_count) {
-                    printf("Chapter out of range (1-%zu).\n", runtime.epub.chapter_count);
+                if (chapter < 1 || chapter > runtime_total_units(&runtime)) {
+                    printf("%s out of range (1-%zu).\n",
+                           runtime.doc_type == READER_DOC_PDF ? "Page" : "Chapter",
+                           runtime_total_units(&runtime));
                     continue;
                 }
 
                 if (reader_runtime_goto_chapter(lib, &runtime, chapter - 1) != 0) {
-                    printf("Failed to jump chapter.\n");
+                    printf("Failed to jump %s.\n", runtime_unit_label(&runtime));
                 } else {
                     (void)cli_refresh_images(&runtime, &image_cache);
                     (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
@@ -3866,7 +3953,12 @@ static int reader_session(Library *lib, const char *book_id) {
             page_count = pagination_page_count(text, text_len, max_lines, max_cols);
 
             if (args[0] == '\0') {
-                printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+                if (runtime.doc_type == READER_DOC_PDF) {
+                    printf("PDF has %zu page(s). Usage: page <page-number>\n",
+                           reader_runtime_doc_page_count(&runtime));
+                } else {
+                    printf("Current chapter has %zu page(s). Usage: page <page-number>\n", page_count);
+                }
                 epub_free_text(text);
                 continue;
             }
@@ -3879,6 +3971,23 @@ static int reader_session(Library *lib, const char *book_id) {
 
             {
                 unsigned long page = strtoul(args, NULL, 10);
+                if (runtime.doc_type == READER_DOC_PDF) {
+                    size_t total = reader_runtime_doc_page_count(&runtime);
+                    if (page < 1 || page > total) {
+                        printf("Page out of range (1-%zu).\n", total);
+                        epub_free_text(text);
+                        continue;
+                    }
+                    if (reader_runtime_goto_chapter(lib, &runtime, page - 1) != 0) {
+                        printf("Failed to jump to PDF page.\n");
+                    } else {
+                        (void)cli_refresh_images(&runtime, &image_cache);
+                        (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
+                    }
+                    epub_free_text(text);
+                    continue;
+                }
+
                 if (page < 1 || page > page_count) {
                     printf("Page out of range (1-%zu).\n", page_count);
                     epub_free_text(text);
@@ -3903,9 +4012,9 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (strcmp(cmd, "b") == 0) {
             if (runtime.pos.chapter == 0) {
-                printf("Already at first chapter.\n");
+                printf("Already at first %s.\n", runtime_unit_label(&runtime));
             } else if (reader_runtime_goto_chapter(lib, &runtime, runtime.pos.chapter - 1) != 0) {
-                printf("Failed to open previous chapter.\n");
+                printf("Failed to open previous %s.\n", runtime_unit_label(&runtime));
             } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
             }
@@ -3921,7 +4030,7 @@ static int reader_session(Library *lib, const char *book_id) {
 
             if (reader_runtime_add_bookmark(lib, &runtime, args) == 0) {
                 char cfi[CFI_MAX];
-                if (runtime.pos.chapter < runtime.epub.chapter_count &&
+                if (runtime.doc_type == READER_DOC_EPUB && runtime.pos.chapter < runtime.epub.chapter_count &&
                     epub_build_local_cfi(runtime.book->path,
                                          runtime.epub.chapter_paths[runtime.pos.chapter],
                                          runtime.pos.char_offset,
@@ -3965,6 +4074,10 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "toc", "t", NULL, NULL)) {
+            if (runtime.doc_type == READER_DOC_PDF) {
+                printf("TOC navigation is not available for native PDF mode yet.\n");
+                continue;
+            }
             cli_generate_special_nav_links(lib, &runtime, "toc", "TOC");
             if (cli_reader_jump_special(lib, &runtime, "toc") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
@@ -3974,6 +4087,10 @@ static int reader_session(Library *lib, const char *book_id) {
         }
 
         if (cmd_is(cmd, "index", "ix", NULL, NULL) || strcmp(cmd, "i") == 0) {
+            if (runtime.doc_type == READER_DOC_PDF) {
+                printf("Index navigation is not available for native PDF mode yet.\n");
+                continue;
+            }
             cli_generate_special_nav_links(lib, &runtime, "index", "index");
             if (cli_reader_jump_special(lib, &runtime, "index") == 0) {
                 (void)cli_refresh_images(&runtime, &image_cache);
@@ -3984,12 +4101,12 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (strcmp(cmd, "down") == 0) {
             size_t next = runtime.pos.chapter + 1;
-            if (next >= runtime.epub.chapter_count) {
-                printf("Already at last chapter.\n");
+            if (next >= runtime_total_units(&runtime)) {
+                printf("Already at last %s.\n", runtime_unit_label(&runtime));
                 continue;
             }
             if (reader_runtime_goto_chapter(lib, &runtime, next) != 0) {
-                printf("Failed to open next chapter.\n");
+                printf("Failed to open next %s.\n", runtime_unit_label(&runtime));
             } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
                 (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
@@ -3999,11 +4116,11 @@ static int reader_session(Library *lib, const char *book_id) {
 
         if (strcmp(cmd, "up") == 0) {
             if (runtime.pos.chapter == 0) {
-                printf("Already at first chapter.\n");
+                printf("Already at first %s.\n", runtime_unit_label(&runtime));
                 continue;
             }
             if (reader_runtime_goto_chapter(lib, &runtime, runtime.pos.chapter - 1) != 0) {
-                printf("Failed to open previous chapter.\n");
+                printf("Failed to open previous %s.\n", runtime_unit_label(&runtime));
             } else {
                 (void)cli_refresh_images(&runtime, &image_cache);
                 (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
@@ -4054,7 +4171,7 @@ static int reader_session(Library *lib, const char *book_id) {
             unsigned long n = strtoul(cmd, NULL, 10);
             EpubLink links[CLI_LINK_PICKER_LIMIT];
             size_t link_count = 0;
-            const char *source_chapter = runtime.epub.chapter_paths[runtime.pos.chapter];
+            const char *source_chapter = runtime_source_chapter(&runtime);
 
             if (reader_runtime_collect_links(lib,
                                              &runtime,
@@ -4073,6 +4190,9 @@ static int reader_session(Library *lib, const char *book_id) {
                     (void)show_current_page_with_scrollback(lib, &runtime, &scrollback, &image_cache);
                     continue;
                 }
+                continue;
+            } else if (runtime.doc_type == READER_DOC_PDF && link_count == 0) {
+                printf("No hyperlinks found in this PDF page.\n");
                 continue;
             }
         }

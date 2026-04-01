@@ -1312,6 +1312,118 @@ static int extract_pdf_text_lines_internal(const char *pdf_path, LineList *out_l
     return 0;
 }
 
+static int extract_pdf_text_lines_mupdf(const char *pdf_path, LineList *out_lines) {
+#if defined(BYTEWHEEL_HAVE_MUPDF)
+    fz_context *ctx = NULL;
+    fz_document *doc = NULL;
+    int page_count = 0;
+    int i;
+    int rc = -1;
+    fz_stext_options opts;
+
+    if (pdf_path == NULL || out_lines == NULL) {
+        return -1;
+    }
+
+    memset(&opts, 0, sizeof(opts));
+    opts.flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_PARAGRAPH_BREAK;
+
+    ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+    if (ctx == NULL) {
+        return -1;
+    }
+
+    fz_var(doc);
+
+    fz_try(ctx) {
+        fz_register_document_handlers(ctx);
+        doc = fz_open_document(ctx, pdf_path);
+        page_count = fz_count_pages(ctx, doc);
+
+        for (i = 0; i < page_count; ++i) {
+            fz_page *page = NULL;
+            fz_stext_page *stext = NULL;
+            fz_buffer *buf = NULL;
+            const char *txt = NULL;
+            size_t start = 0;
+            size_t n = 0;
+
+            fz_var(page);
+            fz_var(stext);
+            fz_var(buf);
+
+            fz_try(ctx) {
+                page = fz_load_page(ctx, doc, i);
+                stext = fz_new_stext_page_from_page(ctx, page, &opts);
+                buf = fz_new_buffer_from_stext_page(ctx, stext);
+                txt = fz_string_from_buffer(ctx, buf);
+
+                if (txt != NULL) {
+                    n = strlen(txt);
+                    while (start < n) {
+                        size_t end = start;
+                        char line[1024];
+                        size_t len;
+
+                        while (end < n && txt[end] != '\n' && txt[end] != '\r') {
+                            end++;
+                        }
+
+                        len = end - start;
+                        if (len >= sizeof(line)) {
+                            len = sizeof(line) - 1;
+                        }
+
+                        memcpy(line, txt + start, len);
+                        line[len] = '\0';
+                        normalize_line_ascii_inplace(line);
+                        if (line_has_alpha(line) && line_has_word_shape(line)) {
+                            (void)line_list_push(out_lines, line);
+                        }
+
+                        while (end < n && (txt[end] == '\n' || txt[end] == '\r')) {
+                            end++;
+                        }
+                        start = end;
+                    }
+                }
+            }
+            fz_always(ctx) {
+                if (buf != NULL) {
+                    fz_drop_buffer(ctx, buf);
+                }
+                if (stext != NULL) {
+                    fz_drop_stext_page(ctx, stext);
+                }
+                if (page != NULL) {
+                    fz_drop_page(ctx, page);
+                }
+            }
+            fz_catch(ctx) {
+                fz_rethrow(ctx);
+            }
+        }
+
+        rc = 0;
+    }
+    fz_always(ctx) {
+        if (doc != NULL) {
+            fz_drop_document(ctx, doc);
+        }
+    }
+    fz_catch(ctx) {
+        rc = -1;
+    }
+
+    fz_drop_context(ctx);
+    return rc;
+#else
+    (void)pdf_path;
+    (void)out_lines;
+    return -1;
+#endif
+}
+
 static char *escape_xml_text(const char *s) {
     size_t i;
     size_t o = 0;
@@ -1725,6 +1837,196 @@ int bw_detect_pdf_metadata(const char *in_pdf,
                                author_out_size);
 }
 
+int bw_pdf_page_count(const char *pdf_path, size_t *page_count_out) {
+    if (pdf_path == NULL || page_count_out == NULL) {
+        return -1;
+    }
+
+#if defined(BYTEWHEEL_HAVE_MUPDF)
+    {
+        fz_context *ctx = NULL;
+        fz_document *doc = NULL;
+        int pages = 0;
+        int rc = -1;
+
+        ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+        if (ctx == NULL) {
+            return -1;
+        }
+
+        fz_var(doc);
+        fz_try(ctx) {
+            fz_register_document_handlers(ctx);
+            doc = fz_open_document(ctx, pdf_path);
+            pages = fz_count_pages(ctx, doc);
+            rc = 0;
+        }
+        fz_always(ctx) {
+            if (doc != NULL) {
+                fz_drop_document(ctx, doc);
+            }
+        }
+        fz_catch(ctx) {
+            rc = -1;
+        }
+        fz_drop_context(ctx);
+
+        if (rc == 0 && pages > 0) {
+            *page_count_out = (size_t)pages;
+            return 0;
+        }
+    }
+#endif
+
+    {
+        LineList lines;
+        memset(&lines, 0, sizeof(lines));
+        if (extract_pdf_text_lines_internal(pdf_path, &lines) == 0 && lines.count > 0) {
+            *page_count_out = 1;
+            line_list_free(&lines);
+            return 0;
+        }
+        line_list_free(&lines);
+    }
+
+    return -1;
+}
+
+int bw_pdf_read_page_text(const char *pdf_path,
+                          size_t page_index,
+                          char **text_out,
+                          size_t *text_len_out) {
+    if (pdf_path == NULL || text_out == NULL) {
+        return -1;
+    }
+
+    *text_out = NULL;
+    if (text_len_out != NULL) {
+        *text_len_out = 0;
+    }
+
+#if defined(BYTEWHEEL_HAVE_MUPDF)
+    {
+        fz_context *ctx = NULL;
+        fz_document *doc = NULL;
+        fz_page *page = NULL;
+        fz_stext_page *stext = NULL;
+        fz_buffer *buf = NULL;
+        const char *txt = NULL;
+        char *out_copy = NULL;
+        int pages = 0;
+        int rc = -1;
+        fz_stext_options opts;
+
+        memset(&opts, 0, sizeof(opts));
+        opts.flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_PARAGRAPH_BREAK;
+
+        ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+        if (ctx != NULL) {
+            fz_var(doc);
+            fz_var(page);
+            fz_var(stext);
+            fz_var(buf);
+
+            fz_try(ctx) {
+                fz_register_document_handlers(ctx);
+                doc = fz_open_document(ctx, pdf_path);
+                pages = fz_count_pages(ctx, doc);
+                if ((int)page_index < 0 || (int)page_index >= pages) {
+                    fz_throw(ctx, FZ_ERROR_ARGUMENT, "page index out of range");
+                }
+                page = fz_load_page(ctx, doc, (int)page_index);
+                stext = fz_new_stext_page_from_page(ctx, page, &opts);
+                buf = fz_new_buffer_from_stext_page(ctx, stext);
+                txt = fz_string_from_buffer(ctx, buf);
+
+                if (txt != NULL) {
+                    size_t n = strlen(txt);
+                    out_copy = (char *)malloc(n + 1);
+                    if (out_copy == NULL) {
+                        fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory");
+                    }
+                    memcpy(out_copy, txt, n + 1);
+                    normalize_line_ascii_inplace(out_copy);
+                    *text_out = out_copy;
+                    if (text_len_out != NULL) {
+                        *text_len_out = strlen(out_copy);
+                    }
+                    rc = 0;
+                }
+            }
+            fz_always(ctx) {
+                if (buf != NULL) {
+                    fz_drop_buffer(ctx, buf);
+                }
+                if (stext != NULL) {
+                    fz_drop_stext_page(ctx, stext);
+                }
+                if (page != NULL) {
+                    fz_drop_page(ctx, page);
+                }
+                if (doc != NULL) {
+                    fz_drop_document(ctx, doc);
+                }
+            }
+            fz_catch(ctx) {
+                rc = -1;
+            }
+
+            fz_drop_context(ctx);
+            if (rc == 0) {
+                return 0;
+            }
+        }
+    }
+#endif
+
+    if (page_index == 0) {
+        LineList lines;
+        unsigned char *xhtml = NULL;
+        size_t xhtml_len = 0;
+        char title[TITLE_MAX];
+        char *out_copy = NULL;
+
+        memset(&lines, 0, sizeof(lines));
+        if (extract_pdf_text_lines_internal(pdf_path, &lines) != 0) {
+            return -1;
+        }
+
+        if (detect_pdf_metadata(pdf_path, title, sizeof(title), title, sizeof(title)) != 0) {
+            copy_safe(title, sizeof(title), "PDF Document");
+        }
+
+        xhtml = build_epub_xhtml_from_lines(&lines, title, &xhtml_len);
+        line_list_free(&lines);
+        if (xhtml == NULL || xhtml_len == 0) {
+            free(xhtml);
+            return -1;
+        }
+
+        out_copy = (char *)malloc(xhtml_len + 1);
+        if (out_copy == NULL) {
+            free(xhtml);
+            return -1;
+        }
+        memcpy(out_copy, xhtml, xhtml_len);
+        out_copy[xhtml_len] = '\0';
+        free(xhtml);
+
+        *text_out = out_copy;
+        if (text_len_out != NULL) {
+            *text_len_out = strlen(out_copy);
+        }
+        return 0;
+    }
+
+    return -1;
+}
+
+void bw_free_text(char *text) {
+    free(text);
+}
+
 static int convert_epub_to_pdf_internal(const char *in_epub, const char *out_pdf) {
     char title[TITLE_MAX];
     char author[AUTHOR_MAX];
@@ -1771,7 +2073,8 @@ static int convert_pdf_to_epub_internal(const char *in_pdf,
         copy_safe(author, sizeof(author), "Unknown Author");
     }
 
-    if (extract_pdf_text_lines_internal(in_pdf, &lines) != 0) {
+    if (extract_pdf_text_lines_mupdf(in_pdf, &lines) != 0 &&
+        extract_pdf_text_lines_internal(in_pdf, &lines) != 0) {
         lines.count = 0;
     } else {
         size_t i;

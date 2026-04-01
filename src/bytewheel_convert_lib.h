@@ -32,4 +32,13 @@ int bw_detect_pdf_metadata(const char *in_pdf,
                            char *author_out,
                            size_t author_out_size);
 
+int bw_pdf_page_count(const char *pdf_path, size_t *page_count_out);
+
+int bw_pdf_read_page_text(const char *pdf_path,
+                          size_t page_index,
+                          char **text_out,
+                          size_t *text_len_out);
+
+void bw_free_text(char *text);
+
 #endif

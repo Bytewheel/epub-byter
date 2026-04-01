@@ -880,6 +880,23 @@ static void build_command_hint(GuiScreen context_screen,
               "Reader: help show where next prev goto page links images mark marks jump toc index back quit keybinds");
 }
 
+static const char *gui_runtime_unit_label(const ReaderRuntime *runtime) {
+    if (runtime != NULL && runtime->doc_type == READER_DOC_PDF) {
+        return "Page";
+    }
+    return "Chapter";
+}
+
+static const char *gui_runtime_source_chapter(const ReaderRuntime *runtime) {
+    if (runtime == NULL || runtime->doc_type == READER_DOC_PDF) {
+        return "";
+    }
+    if (runtime->pos.chapter >= runtime->epub.chapter_count) {
+        return "";
+    }
+    return runtime->epub.chapter_paths[runtime->pos.chapter];
+}
+
 static int int_clamp(int v, int lo, int hi) {
     if (v < lo) {
         return lo;
@@ -2855,16 +2872,23 @@ static int execute_prompt_action(GuiState *st) {
         }
         if (strcmp(cmdline, "goto") == 0 || strcmp(cmdline, "g") == 0) {
             unsigned long chapter;
+            size_t total_units = reader_runtime_doc_page_count(&st->runtime);
             if (!parse_positive_ulong(args, &chapter)) {
-                set_status(st, "Usage: goto <chapter-number>");
+                set_status(st,
+                           st->runtime.doc_type == READER_DOC_PDF ? "Usage: goto <page-number>"
+                                                                  : "Usage: goto <chapter-number>");
                 return -1;
             }
-            if (chapter < 1 || chapter > st->runtime.epub.chapter_count) {
-                set_status(st, "Chapter out of range");
+            if (chapter < 1 || chapter > total_units) {
+                set_status(st,
+                           st->runtime.doc_type == READER_DOC_PDF ? "Page out of range"
+                                                                  : "Chapter out of range");
                 return -1;
             }
             if (reader_runtime_goto_chapter(st->lib, &st->runtime, chapter - 1) != 0) {
-                set_status(st, "Failed to jump chapter");
+                set_status(st,
+                           st->runtime.doc_type == READER_DOC_PDF ? "Failed to jump page"
+                                                                  : "Failed to jump chapter");
                 return -1;
             }
             reader_clear_cache(st);
@@ -2903,6 +2927,10 @@ static int execute_prompt_action(GuiState *st) {
         }
 
         if (strcmp(cmdline, "toc") == 0 || strcmp(cmdline, "t") == 0) {
+            if (st->runtime.doc_type == READER_DOC_PDF) {
+                set_status(st, "TOC is unavailable in native PDF mode");
+                return -1;
+            }
             size_t added = 0;
             (void)library_generate_navigation_auto_links(st->lib,
                                                          st->runtime.book,
@@ -2914,6 +2942,10 @@ static int execute_prompt_action(GuiState *st) {
             return 0;
         }
         if (strcmp(cmdline, "index") == 0 || strcmp(cmdline, "ix") == 0 || strcmp(cmdline, "i") == 0) {
+            if (st->runtime.doc_type == READER_DOC_PDF) {
+                set_status(st, "Index is unavailable in native PDF mode");
+                return -1;
+            }
             size_t added = 0;
             (void)library_generate_navigation_auto_links(st->lib,
                                                          st->runtime.book,
@@ -3175,7 +3207,7 @@ static void render_reader(GuiState *st) {
     }
 
     if (reader_ensure_cache(st) != 0) {
-        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to load chapter.");
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to load content.");
         render_status_bar(st);
         return;
     }
@@ -3204,7 +3236,7 @@ static void render_reader(GuiState *st) {
                                          max_lines,
                                          max_cols,
                                          &page_start) != 0) {
-        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate chapter.");
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate content.");
         render_status_bar(st);
         return;
     }
@@ -3227,7 +3259,7 @@ static void render_reader(GuiState *st) {
                           max_lines,
                           max_cols,
                           &layout) != 0) {
-        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate chapter.");
+        draw_text(st->renderer, st->font_main, st->theme.ink, 30, 30, "Failed to paginate content.");
         render_status_bar(st);
         return;
     }
@@ -3238,9 +3270,10 @@ static void render_reader(GuiState *st) {
     draw_text(st->renderer, st->font_title, st->theme.ink, 22, 18, st->runtime.book->title);
     snprintf(line,
              sizeof(line),
-             "Chapter %zu/%zu | Page %zu/%zu",
+             "%s %zu/%zu | Page %zu/%zu",
+             gui_runtime_unit_label(&st->runtime),
              st->runtime.pos.chapter + 1,
-             st->runtime.epub.chapter_count,
+             reader_runtime_doc_page_count(&st->runtime),
              page_idx + 1,
              page_count);
     draw_text(st->renderer, st->font_main, st->theme.soft, 24, 58, line);
@@ -3774,7 +3807,7 @@ static int open_link_picker(GuiState *st) {
 
     copy_safe(st->link_source_chapter,
               sizeof(st->link_source_chapter),
-              st->runtime.epub.chapter_paths[st->runtime.pos.chapter]);
+              gui_runtime_source_chapter(&st->runtime));
 
     if (reader_runtime_collect_links(st->lib,
                                      &st->runtime,
@@ -3786,23 +3819,27 @@ static int open_link_picker(GuiState *st) {
     }
 
     if (count == 0) {
-        if (library_generate_navigation_auto_links(st->lib,
-                                                   st->runtime.book,
-                                                   &st->runtime.epub,
-                                                   st->runtime.pos.chapter,
-                                                   "toc",
-                                                   &added) == 0 &&
-            added > 0) {
-            (void)reader_runtime_collect_links(st->lib,
-                                               &st->runtime,
-                                               st->link_entries,
-                                               EPUB_MAX_LINKS,
-                                               &count);
+        if (st->runtime.doc_type == READER_DOC_EPUB) {
+            if (library_generate_navigation_auto_links(st->lib,
+                                                       st->runtime.book,
+                                                       &st->runtime.epub,
+                                                       st->runtime.pos.chapter,
+                                                       "toc",
+                                                       &added) == 0 &&
+                added > 0) {
+                (void)reader_runtime_collect_links(st->lib,
+                                                   &st->runtime,
+                                                   st->link_entries,
+                                                   EPUB_MAX_LINKS,
+                                                   &count);
+            }
         }
     }
 
     if (count == 0) {
-        set_status(st, "No hyperlinks in this chapter");
+        set_status(st,
+                   st->runtime.doc_type == READER_DOC_PDF ? "No hyperlinks in this PDF page"
+                                                          : "No hyperlinks in this chapter");
         return 0;
     }
 
@@ -3998,17 +4035,21 @@ static int open_image_picker(GuiState *st) {
     }
 
     if (reader_ensure_cache(st) != 0) {
-        set_status(st, "Failed to load chapter");
+        set_status(st, "Failed to load content");
         return -1;
     }
 
     if (ensure_image_entries(st) != 0) {
-        set_status(st, "Failed to collect images in chapter");
+        set_status(st,
+                   st->runtime.doc_type == READER_DOC_PDF ? "Failed to collect images in PDF page"
+                                                          : "Failed to collect images in chapter");
         return -1;
     }
 
     if (st->image_count == 0) {
-        set_status(st, "No images in this chapter");
+        set_status(st,
+                   st->runtime.doc_type == READER_DOC_PDF ? "No images in this PDF page"
+                                                          : "No images in this chapter");
         return 0;
     }
 
@@ -4520,6 +4561,17 @@ static void render_image_view(GuiState *st) {
 static void open_toc_or_index(GuiState *st, const char *kind) {
     size_t added = 0;
 
+    if (st == NULL || !st->has_runtime) {
+        return;
+    }
+
+    if (st->runtime.doc_type == READER_DOC_PDF) {
+        set_status(st,
+                   strcmp(kind, "toc") == 0 ? "TOC is unavailable in native PDF mode"
+                                             : "Index is unavailable in native PDF mode");
+        return;
+    }
+
     if (st != NULL && st->has_runtime) {
         (void)library_generate_navigation_auto_links(st->lib,
                                                      st->runtime.book,
@@ -4810,7 +4862,9 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key, int *running) {
             if (reader_runtime_goto_chapter(st->lib,
                                             &st->runtime,
                                             st->runtime.pos.chapter - 1) != 0) {
-                set_status(st, "Failed to open previous chapter");
+                set_status(st,
+                           st->runtime.doc_type == READER_DOC_PDF ? "Failed to open previous page"
+                                                                  : "Failed to open previous chapter");
             } else {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
@@ -4822,9 +4876,11 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key, int *running) {
 
     if (key == SDLK_DOWN) {
         size_t next = st->runtime.pos.chapter + 1;
-        if (next < st->runtime.epub.chapter_count) {
+        if (next < reader_runtime_doc_page_count(&st->runtime)) {
             if (reader_runtime_goto_chapter(st->lib, &st->runtime, next) != 0) {
-                set_status(st, "Failed to open next chapter");
+                set_status(st,
+                           st->runtime.doc_type == READER_DOC_PDF ? "Failed to open next page"
+                                                                  : "Failed to open next chapter");
             } else {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
@@ -4849,7 +4905,7 @@ static void handle_reader_key(GuiState *st, SDL_Keycode key, int *running) {
 
     if (key == SDLK_PAGEDOWN) {
         size_t next = st->runtime.pos.chapter + 1;
-        if (next < st->runtime.epub.chapter_count) {
+        if (next < reader_runtime_doc_page_count(&st->runtime)) {
             if (reader_runtime_goto_chapter(st->lib, &st->runtime, next) == 0) {
                 st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                 reader_clear_cache(st);
@@ -5540,7 +5596,7 @@ static void handle_reader_mouse(GuiState *st, const SDL_Event *e, int *running) 
                 if (idx < st->link_count &&
                     reader_runtime_open_link(st->lib,
                                              &st->runtime,
-                                             st->runtime.epub.chapter_paths[st->runtime.pos.chapter],
+                                             gui_runtime_source_chapter(&st->runtime),
                                              st->link_entries[idx].href) == 0) {
                     st->runtime.book = library_find_by_id(st->lib, st->runtime.book->id);
                     reader_clear_cache(st);

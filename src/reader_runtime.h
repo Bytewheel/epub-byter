@@ -9,11 +9,24 @@
 
 #define READER_PAGE_CHARS 1800
 
+typedef enum {
+    READER_DOC_EPUB = 0,
+    READER_DOC_PDF = 1
+} ReaderDocType;
+
 typedef struct {
     BookRecord *book;
+    ReaderDocType doc_type;
     EpubBook epub;
+    size_t pdf_page_count;
+    char *pdf_page_text;
+    size_t pdf_page_text_len;
+    size_t pdf_cached_page;
+    int pdf_cache_valid;
     ReaderPosition pos;
 } ReaderRuntime;
+
+size_t reader_runtime_doc_page_count(const ReaderRuntime *runtime);
 
 int reader_runtime_open(Library *lib, const char *book_id, ReaderRuntime *runtime);
 
