@@ -897,6 +897,18 @@ static const char *gui_runtime_source_chapter(const ReaderRuntime *runtime) {
     return runtime->epub.chapter_paths[runtime->pos.chapter];
 }
 
+static const char *gui_runtime_indexed_unit_label(const BookRecord *book) {
+    if (book == NULL) {
+        return "chapter";
+    }
+
+    if (has_pdf_ext(book->source_path) || has_pdf_ext(book->path)) {
+        return "page";
+    }
+
+    return "chapter";
+}
+
 static int int_clamp(int v, int lo, int hi) {
     if (v < lo) {
         return lo;
@@ -1917,7 +1929,11 @@ static int add_book_from_path_quick(GuiState *st, const char *path_raw) {
         set_status(st, "Book already exists in library");
     } else {
         char msg[256];
-        snprintf(msg, sizeof(msg), "Added book (%zu chapters)", chapter_count);
+        snprintf(msg,
+                 sizeof(msg),
+                  "Added book (%zu %ss)",
+                  chapter_count,
+                 gui_runtime_indexed_unit_label(book));
         set_status(st, msg);
     }
 
@@ -3781,7 +3797,11 @@ static void render_file_picker(GuiState *st) {
             rounded_box(st->renderer, row, 12, st->theme.card, st->theme.panel_border, 1);
         }
 
-        snprintf(name, sizeof(name), "%s %s", e->is_dir ? "[DIR]" : "[EPUB]", e->name);
+        snprintf(name,
+                 sizeof(name),
+                 "%s %s",
+                 e->is_dir ? "[DIR]" : (has_pdf_ext(e->name) ? "[PDF]" : "[EPUB]"),
+                 e->name);
         draw_text(st->renderer, st->font_main, st->theme.ink, row.x + 12, row.y + 10, name);
     }
 
@@ -3801,7 +3821,7 @@ static int open_link_picker(GuiState *st) {
     }
 
     if (reader_ensure_cache(st) != 0) {
-        set_status(st, "Failed to load chapter");
+        set_status(st, "Failed to load content");
         return -1;
     }
 
@@ -4321,7 +4341,13 @@ static void render_link_picker(GuiState *st) {
     rounded_box(st->renderer, panel, 18, st->theme.panel, st->theme.panel_border, 1);
 
     if ((st->link_scope_chapter ? st->link_count : st->page_link_count) == 0) {
-        draw_text(st->renderer, st->font_main, st->theme.ink, 36, 140, "No hyperlinks in this chapter.");
+        draw_text(st->renderer,
+                  st->font_main,
+                  st->theme.ink,
+                  36,
+                  140,
+                  st->runtime.doc_type == READER_DOC_PDF ? "No hyperlinks in this PDF page."
+                                                         : "No hyperlinks in this chapter.");
         render_status_bar(st);
         return;
     }
@@ -5759,7 +5785,7 @@ int ui_sdl_run(Library *lib, const char *font_override, const char *theme_overri
     }
 
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    set_status(&st, "Ready. Press A to open file picker or drag/drop an EPUB.");
+    set_status(&st, "Ready. Press A to open file picker or drag/drop an EPUB/PDF.");
 
     while (running) {
         while (SDL_PollEvent(&e)) {

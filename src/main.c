@@ -881,6 +881,13 @@ static const char *runtime_unit_label(const ReaderRuntime *runtime) {
     return "Chapter";
 }
 
+static const char *runtime_unit_label_lower(const ReaderRuntime *runtime) {
+    if (runtime != NULL && runtime->doc_type == READER_DOC_PDF) {
+        return "page";
+    }
+    return "chapter";
+}
+
 static const char *display_label_for_link(const EpubLink *link,
                                           const char *context,
                                           char *buf,
@@ -1435,7 +1442,7 @@ static int cli_reader_open_link_picker(Library *lib,
                                      links,
                                      sizeof(links) / sizeof(links[0]),
                                      &link_count) != 0) {
-        printf("Failed to collect links from current chapter.\n");
+        printf("Failed to collect links from current %s.\n", runtime_unit_label_lower(runtime));
         return -1;
     }
 
@@ -3067,7 +3074,8 @@ static int cli_image_picker_and_view(const ReaderRuntime *runtime,
     }
 
     if (cache->count == 0) {
-        printf("No images in this chapter/page.\n");
+        printf("No images in this %s.\n",
+               runtime->doc_type == READER_DOC_PDF ? "PDF page" : "chapter/page");
         return 0;
     }
 
@@ -3764,7 +3772,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                                  &text_len,
                                                  NULL,
                                                  READER_PAGE_CHARS) != 0) {
-                printf("Failed to read current chapter.\n");
+                printf("Failed to read current %s.\n", runtime_unit_label_lower(&runtime));
                 continue;
             }
 
@@ -3819,7 +3827,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                                  &text_len,
                                                  NULL,
                                                  READER_PAGE_CHARS) != 0) {
-                printf("Failed to read current chapter.\n");
+                printf("Failed to read current %s.\n", runtime_unit_label_lower(&runtime));
                 continue;
             }
 
@@ -3945,7 +3953,7 @@ static int reader_session(Library *lib, const char *book_id) {
                                                  &text_len,
                                                  NULL,
                                                  READER_PAGE_CHARS) != 0) {
-                printf("Failed to read current chapter.\n");
+                printf("Failed to read current %s.\n", runtime_unit_label_lower(&runtime));
                 continue;
             }
 
@@ -4149,7 +4157,7 @@ static int reader_session(Library *lib, const char *book_id) {
             size_t max_cols = 0;
 
             if (cli_refresh_images(&runtime, &image_cache) != 0) {
-                printf("Failed to collect images from current chapter.\n");
+                printf("Failed to collect images from current %s.\n", runtime_unit_label_lower(&runtime));
             } else {
                 cli_page_dims(&term_rows, &term_cols);
                 max_lines = term_rows;
@@ -4381,7 +4389,7 @@ int main(int argc, char **argv) {
             } else {
                 printf("Added '%s' by %s\n", book->title, book->author);
                 printf("ID: %s\n", book->id);
-                printf("Chapters indexed: %zu\n", chapter_count);
+                printf("Sections indexed: %zu\n", chapter_count);
             }
             continue;
         }
