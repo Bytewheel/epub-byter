@@ -728,14 +728,303 @@ static void normalize_line_ascii_inplace(char *line) {
     trim_spaces_inplace(line);
 }
 
-static int char_is_reasonable_text(unsigned char c) {
-    if (c == '\n' || c == '\r' || c == '\t') {
-        return 1;
+static int is_pdf_whitespace(unsigned char c) {
+    return c == 0 || c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
+}
+
+static int is_pdf_delim(unsigned char c) {
+    return c == '(' || c == ')' || c == '<' || c == '>' || c == '[' || c == ']' ||
+           c == '{' || c == '}' || c == '/' || c == '%';
+}
+
+static void decode_pdf_bytes_to_text(const unsigned char *bytes,
+                                     size_t len,
+                                     char *out,
+                                     size_t out_size) {
+    size_t i;
+    size_t o = 0;
+    int utf16_be = 0;
+    int utf16_le = 0;
+
+    if (out == NULL || out_size == 0) {
+        return;
     }
-    if (c >= 32 && c <= 126) {
-        return 1;
+
+    out[0] = '\0';
+    if (bytes == NULL || len == 0) {
+        return;
     }
-    return 0;
+
+    if (len >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+        utf16_be = 1;
+        i = 2;
+    } else if (len >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+        utf16_le = 1;
+        i = 2;
+    } else {
+        i = 0;
+        if (len >= 4 && bytes[0] == 0x00 && bytes[2] == 0x00) {
+            utf16_be = 1;
+        } else if (len >= 4 && bytes[1] == 0x00 && bytes[3] == 0x00) {
+            utf16_le = 1;
+        }
+    }
+
+    if (utf16_be || utf16_le) {
+        while (i + 1 < len && o + 2 < out_size) {
+            unsigned code;
+            if (utf16_be) {
+                code = ((unsigned)bytes[i] << 8) | (unsigned)bytes[i + 1];
+            } else {
+                code = ((unsigned)bytes[i + 1] << 8) | (unsigned)bytes[i];
+            }
+            i += 2;
+
+            if (code == 0x2018 || code == 0x2019) {
+                out[o++] = '\'';
+            } else if (code == 0x201C || code == 0x201D) {
+                out[o++] = '"';
+            } else if (code == 0x2013 || code == 0x2014) {
+                out[o++] = '-';
+            } else if (code == 0x00A9) {
+                out[o++] = 'c';
+            } else if (code == 0xFB00) {
+                out[o++] = 'f';
+                if (o + 1 < out_size) {
+                    out[o++] = 'f';
+                }
+            } else if (code == 0xFB01) {
+                out[o++] = 'f';
+                if (o + 1 < out_size) {
+                    out[o++] = 'i';
+                }
+            } else if (code == 0xFB02) {
+                out[o++] = 'f';
+                if (o + 1 < out_size) {
+                    out[o++] = 'l';
+                }
+            } else if (code == 0xFB03) {
+                out[o++] = 'f';
+                if (o + 2 < out_size) {
+                    out[o++] = 'f';
+                    out[o++] = 'i';
+                }
+            } else if (code == 0xFB04) {
+                out[o++] = 'f';
+                if (o + 2 < out_size) {
+                    out[o++] = 'f';
+                    out[o++] = 'l';
+                }
+            } else if (code >= 32 && code <= 126) {
+                out[o++] = (char)code;
+            } else if (code == '\n' || code == '\r' || code == '\t') {
+                out[o++] = ' ';
+            }
+        }
+        out[o] = '\0';
+        return;
+    }
+
+    for (i = 0; i < len && o + 2 < out_size; ++i) {
+        unsigned char b = bytes[i];
+        if (b >= 32 && b <= 126) {
+            out[o++] = (char)b;
+        } else if (b == '\n' || b == '\r' || b == '\t') {
+            out[o++] = ' ';
+        } else if (b == 0x91 || b == 0x92) {
+            out[o++] = '\'';
+        } else if (b == 0x93 || b == 0x94) {
+            out[o++] = '"';
+        } else if (b == 0x96 || b == 0x97) {
+            out[o++] = '-';
+        }
+    }
+    out[o] = '\0';
+}
+
+static void parse_pdf_literal_text(const unsigned char *stream,
+                                   size_t stream_len,
+                                   size_t *idx,
+                                   char *out,
+                                   size_t out_size) {
+    size_t i;
+    size_t o = 0;
+    int depth = 0;
+
+    if (stream == NULL || idx == NULL || *idx >= stream_len || out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    i = *idx;
+    if (stream[i] != '(') {
+        return;
+    }
+
+    depth = 1;
+    i++;
+    while (i < stream_len && depth > 0 && o + 2 < out_size) {
+        unsigned char c = stream[i++];
+
+        if (c == '\\') {
+            unsigned char n;
+            if (i >= stream_len) {
+                break;
+            }
+            n = stream[i++];
+            if (n == 'n') {
+                out[o++] = ' ';
+            } else if (n == 'r') {
+                out[o++] = ' ';
+            } else if (n == 't') {
+                out[o++] = ' ';
+            } else if (n == 'b' || n == 'f') {
+                out[o++] = ' ';
+            } else if (n == '(' || n == ')' || n == '\\') {
+                out[o++] = (char)n;
+            } else if (n >= '0' && n <= '7') {
+                int val = n - '0';
+                int k;
+                for (k = 0; k < 2 && i < stream_len && stream[i] >= '0' && stream[i] <= '7'; ++k) {
+                    val = (val * 8) + (stream[i] - '0');
+                    i++;
+                }
+                if (val >= 32 && val <= 126) {
+                    out[o++] = (char)val;
+                } else {
+                    out[o++] = ' ';
+                }
+            } else if (n == '\n' || n == '\r') {
+                if (n == '\r' && i < stream_len && stream[i] == '\n') {
+                    i++;
+                }
+            } else {
+                if (n >= 32 && n <= 126) {
+                    out[o++] = (char)n;
+                }
+            }
+            continue;
+        }
+
+        if (c == '(') {
+            depth++;
+            if (depth > 1) {
+                out[o++] = '(';
+            }
+            continue;
+        }
+
+        if (c == ')') {
+            depth--;
+            if (depth > 0) {
+                out[o++] = ')';
+            }
+            continue;
+        }
+
+        if (c >= 32 && c <= 126) {
+            out[o++] = (char)c;
+        } else if (c == '\n' || c == '\r' || c == '\t') {
+            out[o++] = ' ';
+        }
+    }
+
+    out[o] = '\0';
+    *idx = i;
+}
+
+static void parse_pdf_hex_text(const unsigned char *stream,
+                               size_t stream_len,
+                               size_t *idx,
+                               char *out,
+                               size_t out_size) {
+    unsigned char raw[4096];
+    size_t raw_len = 0;
+    size_t i;
+    int hi = -1;
+
+    if (stream == NULL || idx == NULL || *idx >= stream_len || out == NULL || out_size == 0) {
+        return;
+    }
+
+    out[0] = '\0';
+    i = *idx;
+    if (stream[i] != '<') {
+        return;
+    }
+    i++;
+
+    while (i < stream_len && stream[i] != '>' && raw_len < sizeof(raw)) {
+        unsigned char c = stream[i++];
+        int v;
+
+        if (is_pdf_whitespace(c)) {
+            continue;
+        }
+
+        if (c >= '0' && c <= '9') {
+            v = c - '0';
+        } else if (c >= 'a' && c <= 'f') {
+            v = 10 + (c - 'a');
+        } else if (c >= 'A' && c <= 'F') {
+            v = 10 + (c - 'A');
+        } else {
+            continue;
+        }
+
+        if (hi < 0) {
+            hi = v;
+        } else {
+            raw[raw_len++] = (unsigned char)((hi << 4) | v);
+            hi = -1;
+        }
+    }
+
+    if (hi >= 0 && raw_len < sizeof(raw)) {
+        raw[raw_len++] = (unsigned char)(hi << 4);
+    }
+
+    if (i < stream_len && stream[i] == '>') {
+        i++;
+    }
+
+    decode_pdf_bytes_to_text(raw, raw_len, out, out_size);
+    *idx = i;
+}
+
+static void text_line_append(char *line, size_t *line_len, const char *text) {
+    size_t i;
+
+    if (line == NULL || line_len == NULL || text == NULL) {
+        return;
+    }
+
+    for (i = 0; text[i] != '\0' && *line_len + 2 < 4096; ++i) {
+        unsigned char c = (unsigned char)text[i];
+        if (isspace(c)) {
+            if (*line_len > 0 && line[*line_len - 1] != ' ') {
+                line[(*line_len)++] = ' ';
+            }
+            continue;
+        }
+        line[(*line_len)++] = (char)c;
+    }
+
+    line[*line_len] = '\0';
+}
+
+static void text_line_flush(LineList *lines, char *line, size_t *line_len) {
+    if (lines == NULL || line == NULL || line_len == NULL) {
+        return;
+    }
+
+    line[*line_len] = '\0';
+    trim_spaces_inplace(line);
+    if (line[0] != '\0') {
+        (void)line_list_push(lines, line);
+    }
+    line[0] = '\0';
+    *line_len = 0;
 }
 
 static int try_zlib_decompress(const unsigned char *in,
@@ -803,66 +1092,94 @@ static void append_text_lines_from_stream(const unsigned char *stream,
                                           size_t stream_len,
                                           LineList *lines) {
     size_t i = 0;
-    int in_string = 0;
-    int esc = 0;
-    char token[4096];
-    size_t token_len = 0;
+    int in_text = 0;
+    char line[4096];
+    size_t line_len = 0;
 
     if (stream == NULL || lines == NULL) {
         return;
     }
 
+    line[0] = '\0';
+
     while (i < stream_len) {
-        unsigned char c = stream[i++];
+        unsigned char c = stream[i];
 
-        if (!in_string) {
-            if (c == '(') {
-                in_string = 1;
-                esc = 0;
-                token_len = 0;
+        if (is_pdf_whitespace(c)) {
+            i++;
+            continue;
+        }
+
+        if (c == '%') {
+            while (i < stream_len && stream[i] != '\n' && stream[i] != '\r') {
+                i++;
             }
             continue;
         }
 
-        if (esc) {
-            esc = 0;
-            if (token_len + 1 < sizeof(token)) {
-                if (c == 'n') {
-                    token[token_len++] = '\n';
-                } else if (c == 'r') {
-                    token[token_len++] = '\n';
-                } else if (c == 't') {
-                    token[token_len++] = ' ';
-                } else if (c == '\\' || c == '(' || c == ')') {
-                    token[token_len++] = (char)c;
-                } else {
-                    token[token_len++] = (char)c;
+        if (c == '(') {
+            char decoded[4096];
+            parse_pdf_literal_text(stream, stream_len, &i, decoded, sizeof(decoded));
+            if (in_text) {
+                text_line_append(line, &line_len, decoded);
+            }
+            continue;
+        }
+
+        if (c == '<' && i + 1 < stream_len && stream[i + 1] != '<') {
+            char decoded[4096];
+            parse_pdf_hex_text(stream, stream_len, &i, decoded, sizeof(decoded));
+            if (in_text) {
+                text_line_append(line, &line_len, decoded);
+            }
+            continue;
+        }
+
+        if (c == '/' || c == '[' || c == ']' || c == '{' || c == '}' ||
+            (c == '<' && i + 1 < stream_len && stream[i + 1] == '<') ||
+            (c == '>' && i + 1 < stream_len && stream[i + 1] == '>')) {
+            if ((c == '<' || c == '>') && i + 1 < stream_len && stream[i + 1] == c) {
+                i += 2;
+            } else {
+                i++;
+                if (c == '/') {
+                    while (i < stream_len && !is_pdf_whitespace(stream[i]) && !is_pdf_delim(stream[i])) {
+                        i++;
+                    }
                 }
             }
             continue;
         }
 
-        if (c == '\\') {
-            esc = 1;
-            continue;
-        }
+        if (!is_pdf_delim(c)) {
+            char tok[32];
+            size_t t = 0;
 
-        if (c == ')') {
-            if (token_len > 0) {
-                token[token_len] = '\0';
-                trim_spaces_inplace(token);
-                if (token[0] != '\0') {
-                    (void)line_list_push(lines, token);
-                }
+            while (i < stream_len && !is_pdf_whitespace(stream[i]) && !is_pdf_delim(stream[i]) && t + 1 < sizeof(tok)) {
+                tok[t++] = (char)stream[i++];
             }
-            in_string = 0;
-            token_len = 0;
+            tok[t] = '\0';
+
+            if (strcmp(tok, "BT") == 0) {
+                in_text = 1;
+                line[0] = '\0';
+                line_len = 0;
+            } else if (strcmp(tok, "ET") == 0) {
+                text_line_flush(lines, line, &line_len);
+                in_text = 0;
+            } else if (in_text &&
+                       (strcmp(tok, "T*") == 0 || strcmp(tok, "Td") == 0 || strcmp(tok, "TD") == 0 ||
+                        strcmp(tok, "Tm") == 0 || strcmp(tok, "'") == 0 || strcmp(tok, "\"") == 0)) {
+                text_line_flush(lines, line, &line_len);
+            }
             continue;
         }
 
-        if (token_len + 1 < sizeof(token) && char_is_reasonable_text(c)) {
-            token[token_len++] = (char)c;
-        }
+        i++;
+    }
+
+    if (in_text) {
+        text_line_flush(lines, line, &line_len);
     }
 }
 
@@ -1097,78 +1414,227 @@ static int write_simple_pdf_with_text(const char *out_pdf,
     char *safe_text = NULL;
     size_t i;
     size_t len;
+    size_t line_count = 0;
+    size_t line_cap = 32;
+    char **lines = NULL;
+    char *title_esc = NULL;
+    char *author_esc = NULL;
+    char *content = NULL;
+    size_t content_cap = 32768;
+    size_t content_len = 0;
+    long xref;
+    int rc = -1;
 
     if (out_pdf == NULL || title == NULL || author == NULL || text == NULL) {
         return -1;
     }
 
     len = strlen(text);
-    if (len > 3000) {
-        len = 3000;
+    if (len > 12000) {
+        len = 12000;
     }
     safe_text = (char *)malloc(len * 2 + 1);
     if (safe_text == NULL) {
-        return -1;
+        goto cleanup;
     }
 
     {
         size_t o = 0;
         for (i = 0; i < len; ++i) {
             char c = text[i];
+            if (c == '\r') {
+                continue;
+            }
+            if (c == '\n') {
+                safe_text[o++] = '\n';
+                continue;
+            }
             if (c == '(' || c == ')' || c == '\\') {
                 safe_text[o++] = '\\';
             }
-            if (c == '\n' || c == '\r') {
-                safe_text[o++] = ' ';
-            } else {
+            if ((unsigned char)c >= 32 && (unsigned char)c <= 126) {
                 safe_text[o++] = c;
+            } else {
+                safe_text[o++] = ' ';
             }
         }
         safe_text[o] = '\0';
     }
 
-    f = fopen(out_pdf, "wb");
-    if (f == NULL) {
-        free(safe_text);
-        return -1;
+    lines = (char **)malloc(line_cap * sizeof(*lines));
+    if (lines == NULL) {
+        goto cleanup;
     }
 
     {
-        char content[8192];
-        int clen;
-        long xref;
+        size_t start = 0;
+        size_t n = strlen(safe_text);
+        while (start <= n) {
+            size_t end = start;
+            size_t seg_len;
+            char *seg;
 
-        snprintf(content,
-                 sizeof(content),
-                 "BT /F1 12 Tf 72 760 Td (%s - %s) Tj T* (%s) Tj ET\n",
-                 title,
-                 author,
-                 safe_text);
-        clen = (int)strlen(content);
+            while (end < n && safe_text[end] != '\n') {
+                end++;
+            }
+            seg_len = end - start;
+            if (seg_len > 140) {
+                seg_len = 140;
+            }
 
-        fprintf(f, "%%PDF-1.4\n");
-        fprintf(f, "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n");
-        fprintf(f, "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n");
-        fprintf(f, "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n");
-        fprintf(f, "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n");
-        fprintf(f, "5 0 obj << /Length %d >> stream\n%sendstream endobj\n", clen, content);
-        xref = ftell(f);
-        fprintf(f,
-                "xref\n0 6\n"
-                "0000000000 65535 f \n"
-                "0000000010 00000 n \n"
-                "0000000060 00000 n \n"
-                "0000000117 00000 n \n"
-                "0000000243 00000 n \n"
-                "0000000313 00000 n \n"
-                "trailer << /Size 6 /Root 1 0 R >>\n"
-                "startxref\n%ld\n%%%%EOF\n",
-                xref);
+            seg = (char *)malloc(seg_len + 1);
+            if (seg == NULL) {
+                goto cleanup;
+            }
+            memcpy(seg, safe_text + start, seg_len);
+            seg[seg_len] = '\0';
+            trim_spaces_inplace(seg);
+            if (seg[0] != '\0') {
+                if (line_count == line_cap) {
+                    char **grown;
+                    line_cap *= 2;
+                    grown = (char **)realloc(lines, line_cap * sizeof(*grown));
+                    if (grown == NULL) {
+                        free(seg);
+                        goto cleanup;
+                    }
+                    lines = grown;
+                }
+                lines[line_count++] = seg;
+            } else {
+                free(seg);
+            }
+
+            if (end >= n) {
+                break;
+            }
+            start = end + 1;
+        }
     }
 
+    title_esc = (char *)malloc(strlen(title) * 2 + 1);
+    author_esc = (char *)malloc(strlen(author) * 2 + 1);
+    if (title_esc == NULL || author_esc == NULL) {
+        goto cleanup;
+    }
+
+    {
+        size_t ti = 0;
+        size_t to = 0;
+        for (; title[ti] != '\0'; ++ti) {
+            char c = title[ti];
+            if (c == '(' || c == ')' || c == '\\') {
+                title_esc[to++] = '\\';
+            }
+            title_esc[to++] = c;
+        }
+        title_esc[to] = '\0';
+    }
+
+    {
+        size_t ai = 0;
+        size_t ao = 0;
+        for (; author[ai] != '\0'; ++ai) {
+            char c = author[ai];
+            if (c == '(' || c == ')' || c == '\\') {
+                author_esc[ao++] = '\\';
+            }
+            author_esc[ao++] = c;
+        }
+        author_esc[ao] = '\0';
+    }
+
+    content = (char *)malloc(content_cap);
+    if (content == NULL) {
+        goto cleanup;
+    }
+
+    content_len += (size_t)snprintf(content + content_len,
+                                    content_cap - content_len,
+                                    "BT /F1 14 Tf 72 760 Td (%s) Tj T* /F1 11 Tf (%s) Tj T* T* ",
+                                    title_esc,
+                                    author_esc);
+
+    {
+        size_t li;
+        int line_on_page = 0;
+        for (li = 0; li < line_count; ++li) {
+            char *line = lines[li];
+            if (line_on_page >= 45) {
+                content_len += (size_t)snprintf(content + content_len,
+                                                content_cap - content_len,
+                                                "ET\n");
+                line_on_page = 0;
+                content_len += (size_t)snprintf(content + content_len,
+                                                content_cap - content_len,
+                                                "BT /F1 11 Tf 72 760 Td ");
+            }
+
+            if (content_len + strlen(line) + 32 >= content_cap) {
+                char *grown;
+                content_cap *= 2;
+                grown = (char *)realloc(content, content_cap);
+                if (grown == NULL) {
+                    goto cleanup;
+                }
+                content = grown;
+            }
+
+            content_len += (size_t)snprintf(content + content_len,
+                                            content_cap - content_len,
+                                            "(%s) Tj T* ",
+                                            line);
+            line_on_page++;
+            if (li >= 350) {
+                break;
+            }
+        }
+    }
+
+    content_len += (size_t)snprintf(content + content_len, content_cap - content_len, "ET\n");
+
+    f = fopen(out_pdf, "wb");
+    if (f == NULL) {
+        goto cleanup;
+    }
+
+    fprintf(f, "%%PDF-1.4\n");
+    fprintf(f, "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n");
+    fprintf(f, "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n");
+    fprintf(f, "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n");
+    fprintf(f, "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n");
+    fprintf(f, "5 0 obj << /Length %zu >> stream\n%sendstream endobj\n", content_len, content);
+    xref = ftell(f);
+    fprintf(f,
+            "xref\n0 6\n"
+            "0000000000 65535 f \n"
+            "0000000010 00000 n \n"
+            "0000000060 00000 n \n"
+            "0000000117 00000 n \n"
+            "0000000243 00000 n \n"
+            "0000000313 00000 n \n"
+            "trailer << /Size 6 /Root 1 0 R >>\n"
+            "startxref\n%ld\n%%%%EOF\n",
+            xref);
     fclose(f);
+    f = NULL;
+    rc = 0;
+
+cleanup:
+    if (f != NULL) {
+        fclose(f);
+    }
+    if (lines != NULL) {
+        for (i = 0; i < line_count; ++i) {
+            free(lines[i]);
+        }
+    }
+    free(lines);
     free(safe_text);
-    return 0;
+    free(title_esc);
+    free(author_esc);
+    free(content);
+    return rc;
 }
 
 int bw_detect_pdf_metadata(const char *in_pdf,
