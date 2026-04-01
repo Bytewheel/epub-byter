@@ -631,49 +631,6 @@ static int has_pdf_ext(const char *path) {
     return CASECMP(dot, ".pdf") == 0;
 }
 
-static int file_exists_readable(const char *path) {
-    FILE *f;
-
-    if (path == NULL || path[0] == '\0') {
-        return 0;
-    }
-
-    f = fopen(path, "rb");
-    if (f == NULL) {
-        return 0;
-    }
-
-    fclose(f);
-    return 1;
-}
-
-static int convert_pdf_to_epub_path(const char *pdf_path, char *epub_out, size_t epub_out_size) {
-    const char *dot;
-    size_t base_len;
-
-    if (pdf_path == NULL || epub_out == NULL || epub_out_size == 0) {
-        return -1;
-    }
-
-    dot = strrchr(pdf_path, '.');
-    base_len = dot != NULL ? (size_t)(dot - pdf_path) : strlen(pdf_path);
-    if (base_len + 6 >= epub_out_size) {
-        return -1;
-    }
-
-    memcpy(epub_out, pdf_path, base_len);
-    epub_out[base_len] = '\0';
-    strcat(epub_out, ".epub");
-
-    if (run_converter_mode("pdf2epub", pdf_path, epub_out) != 0) {
-        if (bw_convert_pdf_to_epub(pdf_path, epub_out, BW_CONVERT_BACKEND_AUTO, NULL) != 0) {
-            return -1;
-        }
-    }
-
-    return 0;
-}
-
 int library_extract_pdf_metadata(const char *pdf_path,
                                  char *title_out,
                                  size_t title_out_size,
@@ -719,6 +676,7 @@ int library_add_epub_path(Library *lib,
     int add_result;
     BookRecord *book;
     int changed = 0;
+    int source_is_pdf;
 
     if (lib == NULL || epub_path == NULL || out_book == NULL || out_chapter_count == NULL ||
         out_already_exists == NULL) {
@@ -741,42 +699,7 @@ int library_add_epub_path(Library *lib,
     strncpy(expanded_path, source_path, sizeof(expanded_path) - 1);
     expanded_path[sizeof(expanded_path) - 1] = '\0';
 
-    if (has_pdf_ext(expanded_path)) {
-        char converted[PATH_MAX_LEN];
-        BookRecord *existing_epub;
-        const char *dot;
-        size_t base_len;
-
-        dot = strrchr(source_path, '.');
-        base_len = dot != NULL ? (size_t)(dot - source_path) : strlen(source_path);
-        if (base_len + 6 < sizeof(converted)) {
-            memcpy(converted, source_path, base_len);
-            converted[base_len] = '\0';
-            strcat(converted, ".epub");
-            canonicalize_path_if_possible(converted);
-
-            if (file_exists_readable(converted)) {
-                strncpy(expanded_path, converted, sizeof(expanded_path) - 1);
-                expanded_path[sizeof(expanded_path) - 1] = '\0';
-            }
-
-            existing_epub = library_find_by_path(lib, converted);
-            if (existing_epub != NULL) {
-                *out_already_exists = 1;
-                *out_book = existing_epub;
-                return 0;
-            }
-        }
-
-        if (has_pdf_ext(expanded_path)) {
-            if (convert_pdf_to_epub_path(source_path, converted, sizeof(converted)) != 0) {
-                return -1;
-            }
-            strncpy(expanded_path, converted, sizeof(expanded_path) - 1);
-            expanded_path[sizeof(expanded_path) - 1] = '\0';
-            canonicalize_path_if_possible(expanded_path);
-        }
-    }
+    source_is_pdf = has_pdf_ext(source_path);
 
     if (compute_file_signature(source_path, source_sig) != 0) {
         source_sig[0] = '\0';
@@ -801,6 +724,68 @@ int library_add_epub_path(Library *lib,
     if (book != NULL) {
         *out_already_exists = 1;
         *out_book = book;
+        return 0;
+    }
+
+    if (source_is_pdf) {
+        size_t page_count = 0;
+        char title[TITLE_MAX];
+        char author[AUTHOR_MAX];
+
+        title[0] = '\0';
+        author[0] = '\0';
+
+        if (bw_pdf_page_count(source_path, &page_count) != 0 || page_count == 0) {
+            return -1;
+        }
+
+        if (library_extract_pdf_metadata(source_path,
+                                         title,
+                                         sizeof(title),
+                                         author,
+                                         sizeof(author)) != 0) {
+            copy_safe(title, sizeof(title), "Converted PDF");
+            copy_safe(author, sizeof(author), "Unknown Author");
+        }
+
+        build_book_id(NULL, source_path, book_id);
+        add_result = library_add_book_ex(lib,
+                                         book_id,
+                                         source_path,
+                                         title,
+                                         author,
+                                         source_path,
+                                         source_sig);
+
+        if (add_result == 1) {
+            *out_already_exists = 1;
+            book = library_find_by_source_path(lib, source_path);
+            if (book == NULL && source_sig[0] != '\0') {
+                book = library_find_by_source_sig(lib, source_sig);
+            }
+            if (book == NULL) {
+                book = library_find_by_path(lib, source_path);
+            }
+            if (book == NULL) {
+                book = library_find_by_id(lib, book_id);
+            }
+
+            *out_book = book;
+            *out_chapter_count = page_count;
+            return 0;
+        }
+
+        if (add_result != 0) {
+            return -1;
+        }
+
+        if (library_save(lib) != 0) {
+            return -1;
+        }
+
+        book = library_find_by_id(lib, book_id);
+        *out_book = book;
+        *out_chapter_count = page_count;
         return 0;
     }
 

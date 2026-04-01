@@ -4227,7 +4227,7 @@ static int reader_session(Library *lib, const char *book_id) {
 static void print_main_help(void) {
     printf("Library commands:\n");
     printf("  help|h                   Show this help\n");
-    printf("  add|a <epub/pdf_path>    Add EPUB/PDF to library (PDF converts)\n");
+    printf("  add|a <epub/pdf_path>    Add EPUB/PDF to library\n");
     printf("  remove|rm <book_id|index> Remove a book from library\n");
     printf("  convert <epub2pdf|pdf2epub> <in> <out>  Convert formats\n");
     printf("  list|l                   List books in library\n");

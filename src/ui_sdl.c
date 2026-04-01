@@ -1909,7 +1909,7 @@ static int add_book_from_path_quick(GuiState *st, const char *path_raw) {
     }
 
     if (library_add_epub_path(st->lib, path, &book, &chapter_count, &already_exists) != 0) {
-        set_status(st, "Could not add EPUB/PDF path");
+        set_status(st, "Could not add EPUB/PDF file");
         return -1;
     }
 
