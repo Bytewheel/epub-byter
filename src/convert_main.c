@@ -371,22 +371,11 @@ static int convert_epub_to_pdf_native(const char *in_path, const char *out_path)
 }
 
 static int convert_epub_to_pdf(const char *in_path, const char *out_path) {
-    char in_q[PATH_MAX_LEN * 2];
-    char out_q[PATH_MAX_LEN * 2];
-    char cmd[PATH_MAX_LEN * 6];
-
     if (convert_epub_to_pdf_native(in_path, out_path) == 0) {
         return 0;
     }
 
-    if (!tool_exists("pandoc")) {
-        return -1;
-    }
-
-    quote_path(in_path, in_q, sizeof(in_q));
-    quote_path(out_path, out_q, sizeof(out_q));
-    snprintf(cmd, sizeof(cmd), "pandoc %s -o %s", in_q, out_q);
-    return run_command(cmd);
+    return -1;
 }
 
 static int convert_pdf_to_epub(const char *in_path, const char *out_path) {
