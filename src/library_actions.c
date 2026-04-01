@@ -631,6 +631,22 @@ static int has_pdf_ext(const char *path) {
     return CASECMP(dot, ".pdf") == 0;
 }
 
+static int file_exists_readable(const char *path) {
+    FILE *f;
+
+    if (path == NULL || path[0] == '\0') {
+        return 0;
+    }
+
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+
+    fclose(f);
+    return 1;
+}
+
 static int convert_pdf_to_epub_path(const char *pdf_path, char *epub_out, size_t epub_out_size) {
     const char *dot;
     size_t base_len;
@@ -727,12 +743,39 @@ int library_add_epub_path(Library *lib,
 
     if (has_pdf_ext(expanded_path)) {
         char converted[PATH_MAX_LEN];
-        if (convert_pdf_to_epub_path(source_path, converted, sizeof(converted)) != 0) {
-            return -1;
+        BookRecord *existing_epub;
+        const char *dot;
+        size_t base_len;
+
+        dot = strrchr(source_path, '.');
+        base_len = dot != NULL ? (size_t)(dot - source_path) : strlen(source_path);
+        if (base_len + 6 < sizeof(converted)) {
+            memcpy(converted, source_path, base_len);
+            converted[base_len] = '\0';
+            strcat(converted, ".epub");
+            canonicalize_path_if_possible(converted);
+
+            if (file_exists_readable(converted)) {
+                strncpy(expanded_path, converted, sizeof(expanded_path) - 1);
+                expanded_path[sizeof(expanded_path) - 1] = '\0';
+            }
+
+            existing_epub = library_find_by_path(lib, converted);
+            if (existing_epub != NULL) {
+                *out_already_exists = 1;
+                *out_book = existing_epub;
+                return 0;
+            }
         }
-        strncpy(expanded_path, converted, sizeof(expanded_path) - 1);
-        expanded_path[sizeof(expanded_path) - 1] = '\0';
-        canonicalize_path_if_possible(expanded_path);
+
+        if (has_pdf_ext(expanded_path)) {
+            if (convert_pdf_to_epub_path(source_path, converted, sizeof(converted)) != 0) {
+                return -1;
+            }
+            strncpy(expanded_path, converted, sizeof(expanded_path) - 1);
+            expanded_path[sizeof(expanded_path) - 1] = '\0';
+            canonicalize_path_if_possible(expanded_path);
+        }
     }
 
     if (compute_file_signature(source_path, source_sig) != 0) {

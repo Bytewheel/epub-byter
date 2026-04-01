@@ -2056,9 +2056,9 @@ int bw_convert_epub_to_pdf(const char *in_epub,
         order[1] = BW_CONVERT_BACKEND_MUPDF;
         order[2] = BW_CONVERT_BACKEND_INTERNAL;
     } else {
-        order[0] = BW_CONVERT_BACKEND_INTERNAL;
-        order[1] = BW_CONVERT_BACKEND_MUPDF;
-        order[2] = BW_CONVERT_BACKEND_MUTOOL;
+        order[0] = BW_CONVERT_BACKEND_MUPDF;
+        order[1] = BW_CONVERT_BACKEND_MUTOOL;
+        order[2] = BW_CONVERT_BACKEND_INTERNAL;
     }
 
     for (i = 0; i < 3; ++i) {
@@ -2115,9 +2115,9 @@ int bw_convert_pdf_to_epub(const char *in_pdf,
         order[1] = BW_CONVERT_BACKEND_MUPDF;
         order[2] = BW_CONVERT_BACKEND_INTERNAL;
     } else {
-        order[0] = BW_CONVERT_BACKEND_INTERNAL;
-        order[1] = BW_CONVERT_BACKEND_MUPDF;
-        order[2] = BW_CONVERT_BACKEND_MUTOOL;
+        order[0] = BW_CONVERT_BACKEND_MUPDF;
+        order[1] = BW_CONVERT_BACKEND_MUTOOL;
+        order[2] = BW_CONVERT_BACKEND_INTERNAL;
     }
 
     for (i = 0; i < 3; ++i) {
