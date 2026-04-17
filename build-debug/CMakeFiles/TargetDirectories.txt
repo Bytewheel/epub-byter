@@ -1,3 +1,0 @@
-/home/burningserenity/Documents/ByteWheel/build-debug/CMakeFiles/bytewheel_ereader.dir
-/home/burningserenity/Documents/ByteWheel/build-debug/CMakeFiles/edit_cache.dir
-/home/burningserenity/Documents/ByteWheel/build-debug/CMakeFiles/rebuild_cache.dir

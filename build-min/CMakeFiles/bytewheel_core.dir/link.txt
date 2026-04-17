@@ -1,2 +1,0 @@
-/usr/bin/ar qc libbytewheel_core.a CMakeFiles/bytewheel_core.dir/src/library.c.o CMakeFiles/bytewheel_core.dir/src/epub.c.o CMakeFiles/bytewheel_core.dir/src/reader_position.c.o CMakeFiles/bytewheel_core.dir/src/reader_runtime.c.o CMakeFiles/bytewheel_core.dir/src/library_actions.c.o
-/usr/bin/ranlib libbytewheel_core.a

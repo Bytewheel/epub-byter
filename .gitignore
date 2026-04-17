@@ -1,2 +1,5 @@
 build
 bytewheel_library.db
+*.db
+*build*
+Testing
