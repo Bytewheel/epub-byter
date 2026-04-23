@@ -8,6 +8,16 @@ A cross-platform eReader project in C with EPUB support, multi-book library mana
 - Terminal CLI app (`bytewheel_ereader`)
 - SDL2 desktop GUI app (`bytewheel_ereader_gui`)
 
+## Screenshots
+
+### CLI (terminal)
+![Neuromancer in CLI](neuromancer.png)
+![Skinny Legs and All in CLI](skinny.png)
+
+### GUI (SDL2 desktop)
+![Neuromancer in GUI](neuromancer-gui.png)
+![Skinny Legs and All in GUI](skinny-gui.png)
+
 ## Features
 
 - Multi-book library (`add`, `list`, `open`)
