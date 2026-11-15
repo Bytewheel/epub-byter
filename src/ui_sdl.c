@@ -5650,9 +5650,12 @@ static void handle_reader_mouse(GuiState *st, const SDL_Event *e, int *running) 
 static int load_fonts(GuiState *st, const char *override_path) {
     const char *candidates[] = {
         "/usr/share/fonts/liberation-fonts/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/NotoSans-Regular.ttf",
+        "/usr/share/fonts/freefont/FreeSans.ttf",
         "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
         "/usr/share/fonts/noto-emoji/NotoEmoji-Regular.ttf",
         "C:/Windows/Fonts/segoeui.ttf",

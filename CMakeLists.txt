@@ -7,6 +7,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 option(BYTEWHEEL_ENABLE_GUI "Build SDL2 GUI frontend" ON)
 option(BYTEWHEEL_ENABLE_SIXEL "Enable SIXEL image rendering in terminal UIs" OFF)
+option(BYTEWHEEL_ENABLE_MUPDF "Enable MuPDF-backed PDF support in bytewheel_convert (AGPL-3.0 applies to the resulting binaries)" OFF)
 
 if(MSVC)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
@@ -63,9 +64,12 @@ target_link_libraries(bytewheel_ereader PRIVATE bytewheel_core)
 add_executable(bytewheel_convert src/convert_main.c)
 target_link_libraries(bytewheel_convert PRIVATE bytewheel_core)
 
-find_path(MUPDF_INCLUDE_DIR NAMES mupdf/fitz.h)
-find_library(MUPDF_LIBRARY NAMES mupdf)
-if(MUPDF_INCLUDE_DIR AND MUPDF_LIBRARY)
+if(BYTEWHEEL_ENABLE_MUPDF)
+  find_path(MUPDF_INCLUDE_DIR NAMES mupdf/fitz.h)
+  find_library(MUPDF_LIBRARY NAMES mupdf)
+  if(NOT MUPDF_INCLUDE_DIR OR NOT MUPDF_LIBRARY)
+    message(FATAL_ERROR "BYTEWHEEL_ENABLE_MUPDF is ON but MuPDF was not found (need mupdf/fitz.h and libmupdf)")
+  endif()
   target_include_directories(bytewheel_core PRIVATE ${MUPDF_INCLUDE_DIR})
   target_link_libraries(bytewheel_core PUBLIC ${MUPDF_LIBRARY})
   target_compile_definitions(bytewheel_core PRIVATE BYTEWHEEL_HAVE_MUPDF=1)
@@ -127,6 +131,14 @@ if(BYTEWHEEL_ENABLE_GUI)
   endif()
 
   target_link_libraries(bytewheel_ereader_gui PRIVATE bytewheel_core)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS bytewheel_ereader bytewheel_convert
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(BYTEWHEEL_ENABLE_GUI)
+  install(TARGETS bytewheel_ereader_gui
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 if(BUILD_TESTING)

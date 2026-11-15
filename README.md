@@ -41,6 +41,11 @@ Optional:
 - GUI: `SDL2`, `SDL2_ttf`
 - GUI images: `SDL2_image`
 - TUI image rendering (optional): `libsixel` (`-DBYTEWHEEL_ENABLE_SIXEL=ON`)
+- PDF support in `bytewheel_convert` (optional): `MuPDF` (`-DBYTEWHEEL_ENABLE_MUPDF=ON`, default `OFF`)
+
+Note on MuPDF: builds that link MuPDF are licensed AGPL-3.0; builds without it
+stay MIT (see [LICENSE.md](LICENSE.md)). MuPDF is never picked up implicitly —
+it is only used when explicitly enabled.
 
 ## Build
 
@@ -65,6 +70,19 @@ cmake -S . -B build \
   -DBYTEWHEEL_ENABLE_GUI=ON \
   -DBYTEWHEEL_ENABLE_SIXEL=ON
 cmake --build build
+```
+
+With MuPDF-backed PDF conversion (AGPL-3.0 build):
+
+```bash
+cmake -S . -B build -DBYTEWHEEL_ENABLE_MUPDF=ON
+cmake --build build
+```
+
+Install to a prefix (e.g. `/usr/local`):
+
+```bash
+cmake --install build
 ```
 
 ## Run
@@ -152,3 +170,9 @@ Reader mode:
 - Library state is file-backed (`bytewheel_library.db` by default).
 - Stored locations now include chapter spine + local element path + optional ID assertion + character offset (closer to canonical EPUB CFI behavior).
 - Backward compatibility is retained for older `chapter:x` and `chapter:x:page:y` values.
+
+## Packaging
+
+- **Gentoo**: `app-text/epub-byter` in the [ByteWheel overlay](https://github.com/ByteWheel/gentoo-overlay) (`eselect repository add bytewheel ...`).
+- **Arch Linux (AUR)**: [`epub-byter-git`](https://aur.archlinux.org/packages/epub-byter-git) and [`epub-byter-bin`](https://aur.archlinux.org/packages/epub-byter-bin); PKGBUILDs live in [packaging/aur/](packaging/aur/) and are built without MuPDF (MIT).
+- Release tarballs (Linux x86_64) are attached to [GitHub releases](https://github.com/Bytewheel/epub-byter/releases) by the `release` workflow on every `v*` tag.
