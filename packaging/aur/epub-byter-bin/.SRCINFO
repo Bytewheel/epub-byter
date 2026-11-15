@@ -17,6 +17,6 @@ pkgbase = epub-byter-bin
 	conflicts = epub-byter
 	conflicts = epub-byter-git
 	source = https://github.com/Bytewheel/epub-byter/releases/download/v0.1.0/epub-byter-0.1.0-linux-x86_64.tar.gz
-	sha256sums = SKIP
+	sha256sums = 0573b20fb5ac061fbac8c96932e55b7d99ea2f2c893d0339a6231f2965c8b525
 
 pkgname = epub-byter-bin

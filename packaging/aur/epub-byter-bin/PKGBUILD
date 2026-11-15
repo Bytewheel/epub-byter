@@ -21,7 +21,7 @@ provides=('epub-byter')
 conflicts=('epub-byter' 'epub-byter-git')
 source=("https://github.com/Bytewheel/epub-byter/releases/download/v${pkgver}/epub-byter-${pkgver}-linux-x86_64.tar.gz")
 # Filled in by packaging/aur/refresh-bin-checksums.sh after the release workflow runs
-sha256sums=('SKIP')
+sha256sums=('0573b20fb5ac061fbac8c96932e55b7d99ea2f2c893d0339a6231f2965c8b525')
 
 package() {
   cp -a usr "$pkgdir"
