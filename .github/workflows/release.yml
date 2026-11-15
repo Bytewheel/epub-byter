@@ -1,0 +1,61 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake \
+            libxml2-dev \
+            libzip-dev \
+            libsdl2-dev \
+            libsdl2-image-dev \
+            libsdl2-ttf-dev \
+            libsixel-dev \
+            pkg-config
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBYTEWHEEL_ENABLE_GUI=ON \
+            -DBYTEWHEEL_ENABLE_SIXEL=ON \
+            -DBYTEWHEEL_ENABLE_MUPDF=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Smoke test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Stage install tree
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          mkdir -p stage
+          DESTDIR="$PWD/stage" cmake --install build --prefix /usr
+          mkdir -p stage/usr/share/doc/epub-byter
+          cp README.md LICENSE.md stage/usr/share/doc/epub-byter/
+          strip --strip-unneeded stage/usr/bin/*
+          tar -C stage -czf "epub-byter-${ver}-linux-x86_64.tar.gz" usr
+          sha256sum "epub-byter-${ver}-linux-x86_64.tar.gz" > "epub-byter-${ver}-linux-x86_64.tar.gz.sha256"
+
+      - name: Upload release artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            epub-byter-*-linux-x86_64.tar.gz
+            epub-byter-*-linux-x86_64.tar.gz.sha256
