@@ -21,14 +21,46 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake \
             libxml2-dev \
-            libzip-dev \
             libsdl2-dev \
             libsdl2-image-dev \
             libsdl2-ttf-dev \
             libsixel-dev \
-            pkg-config
+            pkg-config \
+            xz-utils
+
+      # libzip is built statically and linked in: distro libzip sonames are
+      # not portable (Ubuntu 24.04 -> libzip.so.4, Arch -> libzip.so.5), and
+      # the AUR -bin package must run against Arch's system libraries.
+      - name: Build static libzip
+        env:
+          LIBZIP_VER: "1.11.4"
+          LIBZIP_SHA256: "8a247f57d1e3e6f6d11413b12a6f28a9d388de110adc0ec608d893180ed7097b"
+        run: |
+          curl -fsSL -o libzip.tar.xz "https://github.com/nih-at/libzip/releases/download/v${LIBZIP_VER}/libzip-${LIBZIP_VER}.tar.xz"
+          echo "${LIBZIP_SHA256}  libzip.tar.xz" | sha256sum -c -
+          tar xf libzip.tar.xz
+          cmake -S "libzip-${LIBZIP_VER}" -B libzip-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/libzip-install" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_EXAMPLES=OFF \
+            -DBUILD_DOC=OFF \
+            -DBUILD_REGRESS=OFF \
+            -DENABLE_BZIP2=OFF \
+            -DENABLE_LZMA=OFF \
+            -DENABLE_ZSTD=OFF \
+            -DENABLE_OPENSSL=OFF \
+            -DENABLE_GNUTLS=OFF \
+            -DENABLE_MBEDTLS=OFF \
+            -DENABLE_COMMONCRYPTO=OFF
+          cmake --build libzip-build --parallel
+          cmake --install libzip-build
 
       - name: Configure
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/libzip-install/lib/pkgconfig
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
@@ -42,6 +74,17 @@ jobs:
       - name: Smoke test
         run: ctest --test-dir build --output-on-failure
 
+      - name: Sanity-check linkage
+        run: |
+          bad=0
+          for bin in build/bytewheel_ereader build/bytewheel_convert build/bytewheel_ereader_gui; do
+            if readelf -d "$bin" | grep -q 'libzip\.so'; then
+              echo "error: $bin dynamically links libzip (must be static for portability)" >&2
+              bad=1
+            fi
+          done
+          exit $bad
+
       - name: Stage install tree
         run: |
           ver="${GITHUB_REF_NAME#v}"
@@ -49,6 +92,8 @@ jobs:
           DESTDIR="$PWD/stage" cmake --install build --prefix /usr
           mkdir -p stage/usr/share/doc/epub-byter
           cp README.md LICENSE.md stage/usr/share/doc/epub-byter/
+          # libzip (BSD-3-Clause) is statically linked into the binaries
+          cp "libzip-*/LICENSE" stage/usr/share/doc/epub-byter/LICENSE-libzip
           strip --strip-unneeded stage/usr/bin/*
           tar -C stage -czf "epub-byter-${ver}-linux-x86_64.tar.gz" usr
           sha256sum "epub-byter-${ver}-linux-x86_64.tar.gz" > "epub-byter-${ver}-linux-x86_64.tar.gz.sha256"
