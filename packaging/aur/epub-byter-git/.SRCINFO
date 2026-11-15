@@ -1,6 +1,6 @@
 pkgbase = epub-byter-git
 	pkgdesc = Cross-platform eReader: multi-book EPUB library, terminal reader and SDL2 GUI (from git)
-	pkgver = 0.1.0.r0.g1f834f2
+	pkgver = 0.1.1.r0.g305081b
 	pkgrel = 1
 	url = https://github.com/Bytewheel/epub-byter
 	arch = x86_64
