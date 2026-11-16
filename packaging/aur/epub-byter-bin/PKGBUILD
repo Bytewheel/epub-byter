@@ -1,7 +1,7 @@
 # ByteWheel eReader — AUR package (prebuilt release binary)
 # Built without MuPDF (MIT build). See packaging/aur/README.md for publishing.
 pkgname=epub-byter-bin
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Cross-platform eReader: multi-book EPUB library, terminal reader and SDL2 GUI (prebuilt)'
 arch=('x86_64')
@@ -21,7 +21,7 @@ provides=('epub-byter')
 conflicts=('epub-byter' 'epub-byter-git')
 source=("https://github.com/Bytewheel/epub-byter/releases/download/v${pkgver}/epub-byter-${pkgver}-linux-x86_64.tar.gz")
 # Filled in by packaging/aur/refresh-bin-checksums.sh after the release workflow runs
-sha256sums=('0573b20fb5ac061fbac8c96932e55b7d99ea2f2c893d0339a6231f2965c8b525')
+sha256sums=('c94adb670f75b7cc37dd356eb76462a07495e8ed9a7fc7f3be0ce8dcf2ad2baf')
 
 package() {
   cp -a usr "$pkgdir"
