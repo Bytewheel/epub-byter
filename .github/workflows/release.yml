@@ -93,7 +93,7 @@ jobs:
           mkdir -p stage/usr/share/doc/epub-byter
           cp README.md LICENSE.md stage/usr/share/doc/epub-byter/
           # libzip (BSD-3-Clause) is statically linked into the binaries
-          cp "libzip-*/LICENSE" stage/usr/share/doc/epub-byter/LICENSE-libzip
+          cp libzip-*/LICENSE stage/usr/share/doc/epub-byter/LICENSE-libzip
           strip --strip-unneeded stage/usr/bin/*
           tar -C stage -czf "epub-byter-${ver}-linux-x86_64.tar.gz" usr
           sha256sum "epub-byter-${ver}-linux-x86_64.tar.gz" > "epub-byter-${ver}-linux-x86_64.tar.gz.sha256"
