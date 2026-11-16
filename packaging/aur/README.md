@@ -19,10 +19,16 @@ and upload an SSH public key.
 git clone ssh://aur@aur.archlinux.org/epub-byter-git.git
 cd epub-byter-git
 cp /path/to/epub-byter/packaging/aur/epub-byter-git/{PKGBUILD,.SRCINFO} .
+git checkout -b master   # AUR only accepts pushes to master
 git add PKGBUILD .SRCINFO
 git commit -m 'init'
-git push
+git push origin master
 ```
+
+Note: the AUR git server rejects pushes to any branch other than `master`
+("pushing to a branch other than master is restricted"). If your clone
+defaults to `main` (git >= 2.28 with `init.defaultBranch=main`), rename the
+branch before pushing: `git branch -m main master`.
 
 ## Updating
 
